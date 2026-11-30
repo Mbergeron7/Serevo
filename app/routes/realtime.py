@@ -990,21 +990,35 @@ def leaderboard():
         user = get_current_user()
         is_demo = user and user.get("is_demo")
 
-        # Get shifts with segments for adherence computation
+        # Get shifts from saved schedules in DB (not the live scheduling engine,
+        # which is too expensive for a report and returns nothing for "All LOBs").
         if is_demo:
             from app.demo_data import plan_demo_day
             day_plan, _ = plan_demo_day(date_obj, lob if lob != LOB_ALL_LABEL else None)
             shifts = [s for s in day_plan if s.get("status") == "scheduled"]
         else:
-            from app.scheduling.engine import generate_shifts
-            sheet = _get_sheet()
+            shifts = []
             try:
-                shifts, _, _ = generate_shifts(
-                    lob if lob != LOB_ALL_LABEL else None, date_obj, sheet=sheet
-                )
+                from app.models import db, Schedule, PlanningUnit, org_scope_pu
+                if lob == LOB_ALL_LABEL:
+                    # All LOBs: load all saved schedules for the date
+                    pu_ids = [pu.id for pu in org_scope_pu().all()]
+                    if pu_ids:
+                        rows = Schedule.query.filter(
+                            Schedule.planning_unit_id.in_(pu_ids),
+                            Schedule.schedule_date == date_obj,
+                            Schedule.status == "scheduled",
+                        ).all()
+                        shifts = [r.to_dict() for r in rows if r.shift_start]
+                else:
+                    pu = org_scope_pu().filter(db.func.lower(PlanningUnit.name) == lob.lower()).first()
+                    if pu:
+                        rows = Schedule.query.filter_by(
+                            planning_unit_id=pu.id, schedule_date=date_obj, status="scheduled"
+                        ).all()
+                        shifts = [r.to_dict() for r in rows if r.shift_start]
             except Exception:
-                log.warning("Failed to generate shifts for leaderboard", exc_info=True)
-                shifts = []
+                log.warning("Failed to load schedules for leaderboard", exc_info=True)
 
         import random
         rng = random.Random(date_obj.toordinal() + hash(lob))
