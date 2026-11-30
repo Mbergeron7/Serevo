@@ -272,7 +272,6 @@ def create_app():
 
     # Ensure standard time-off types exist (adds missing ones by label)
     try:
-        from app.models import TimeOffType
         defaults = [
             {"code": "vto", "label": "VTO (Voluntary Time Off)", "color": "#10b981", "is_paid": False, "requires_approval": True, "sort_order": 4},
             {"code": "appointment", "label": "Appointment", "color": "#f59e0b", "is_paid": True, "requires_approval": True, "sort_order": 5},
@@ -281,24 +280,38 @@ def create_app():
             {"code": "bereavement", "label": "Bereavement", "color": "#6b7280", "is_paid": True, "requires_approval": True, "sort_order": 6},
             {"code": "fmla", "label": "FMLA", "color": "#6b7280", "is_paid": False, "requires_approval": True, "sort_order": 7},
         ]
-        # Check by label (more reliable than code which may not exist in older schemas)
+        # Get existing labels and the default org_id for new rows
         existing = db.session.execute(db.text("SELECT label FROM time_off_types")).fetchall()
         existing_labels = {str(r[0]).strip().lower() for r in existing}
+        log.info(f"Time-off types: {len(existing)} existing ({existing_labels})")
+
+        # Get the default org id (same as existing rows)
+        org_row = db.session.execute(db.text(
+            "SELECT organization_id FROM time_off_types WHERE organization_id IS NOT NULL LIMIT 1"
+        )).first()
+        org_id = org_row[0] if org_row else None
+        if org_id is None:
+            org_row2 = db.session.execute(db.text("SELECT id FROM organizations LIMIT 1")).first()
+            org_id = org_row2[0] if org_row2 else None
+
         added = 0
         for d in defaults:
             if d["label"].strip().lower() not in existing_labels:
                 try:
                     db.session.execute(db.text(
-                        "INSERT INTO time_off_types (code, label, color, is_paid, requires_approval, sort_order, is_active, is_default) "
-                        "VALUES (:code, :label, :color, :is_paid, :requires_approval, :sort_order, true, false)"
-                    ), d)
+                        "INSERT INTO time_off_types (code, label, color, is_paid, requires_approval, sort_order, is_active, is_default, organization_id, created_at) "
+                        "VALUES (:code, :label, :color, :is_paid, :requires_approval, :sort_order, true, false, :org_id, NOW())"
+                    ), {**d, "org_id": org_id})
                     added += 1
+                    log.info(f"Added time-off type: {d['label']}")
                 except Exception as ie:
-                    log.debug(f"Skip time-off type '{d['label']}': {ie}")
+                    log.warning(f"Failed to add time-off type '{d['label']}': {ie}")
                     db.session.rollback()
         if added:
             db.session.commit()
-            log.info(f"Added {added} missing time-off types")
+            log.info(f"Added {added} missing time-off types (org_id={org_id})")
+        else:
+            log.info("All standard time-off types already exist")
     except Exception as e:
         log.warning(f"seed_time_off_types failed: {e}")
         try:
