@@ -14,7 +14,7 @@ from app.models import (
     QualityEvaluation, ShiftSwapRequest, ShiftBid, ShiftPost,
     PlanningUnit, TimeClock, AttendanceEvent, AdherenceException,
     IntervalActual, RequirementInterval, LeaveOfAbsence,
-    EmployeePlanningUnit, org_scope_emp, org_scope_pu,
+    EmployeePlanningUnit, org_scope_emp, org_scope_pu, org_scope_by_employee,
 )
 
 log = logging.getLogger(__name__)

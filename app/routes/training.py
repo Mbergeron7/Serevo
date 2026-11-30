@@ -6,7 +6,7 @@ from datetime import date, datetime, timezone
 
 from flask import Blueprint, render_template, request, jsonify
 from app.auth import login_required, supervisor_required, get_current_user
-from app.models import db, TrainingModule, TrainingAssignment, Employee, User, org_scope_emp
+from app.models import db, TrainingModule, TrainingAssignment, Employee, User, org_scope_emp, org_scope_by_employee
 
 log = logging.getLogger(__name__)
 training_bp = Blueprint("training", __name__, url_prefix="/training")

@@ -9,7 +9,7 @@ import datetime as _dt
 
 from flask import Blueprint, render_template, request, jsonify
 from app.auth import login_required, admin_required, supervisor_required, get_current_user
-from app.models import db, QualityEvaluation, Employee, AnalyticsIntegration, PlanningUnit, org_scope_emp
+from app.models import db, QualityEvaluation, Employee, AnalyticsIntegration, PlanningUnit, org_scope_emp, org_scope_by_employee
 from app.constants import LOB_ALL_LABEL
 
 log = logging.getLogger("serevo.quality")
