@@ -23,7 +23,7 @@ from app.models import (db, EmployeeAvailability, Schedule, Contract,
                         AttendanceEvent, AdherenceException,
                         PTOEntry, TimeOffType,
                         LeaveOfAbsence, LEAVE_TYPES, Accommodation,
-                        org_scope_emp, org_scope_by_employee)
+                        org_scope_emp, org_scope_by_employee, org_scope)
 
 log = logging.getLogger("serevo.people")
 
