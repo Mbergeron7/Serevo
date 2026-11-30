@@ -409,6 +409,7 @@ def get_adherence_snapshot(lob, date_obj=None, sheet=None):
 
     # Load saved schedules from DB first, fall back to generator
     shifts = []
+    unassigned = []
     try:
         from app.models import db, Schedule, Employee, PlanningUnit, EmployeePlanningUnit, org_scope_emp, org_scope_pu
         pu = org_scope_pu().filter_by(name=lob).first()
@@ -444,7 +445,7 @@ def get_adherence_snapshot(lob, date_obj=None, sheet=None):
     if not shifts:
         try:
             from app.scheduling.engine import generate_shifts
-            shifts, _, _ = generate_shifts(lob, date_obj, sheet=sheet)
+            shifts, unassigned, _ = generate_shifts(lob, date_obj, sheet=sheet)
         except Exception:
             pass
 
