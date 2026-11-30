@@ -1010,7 +1010,16 @@ def _build_db_actuals(employee_id, date_obj, shift_start, shift_end):
 
 
 def _calc_adherence_pct(scheduled, actual, shift_start, shift_end):
-    """Calculate adherence % = minutes in-adherence / total scheduled minutes (up to now)."""
+    """Calculate adherence % = minutes in-adherence / total scheduled minutes (up to now).
+
+    Adherence rules:
+    - Scheduled on-call: adherent if actual is on-call OR aux (productive work
+      like ACW/wrap-up counts as on-call adherence)
+    - Scheduled break/lunch: adherent if actual is break or lunch
+    - Unknown (no status data): adherent if agent has any events today
+      (gap before first event is not penalised — the ACD may not emit
+      a status until the first call)
+    """
     now = datetime.datetime.now()
     cur_mins = now.hour * 60 + now.minute
     s_mins = _time_to_mins(shift_start)
@@ -1033,15 +1042,39 @@ def _calc_adherence_pct(scheduled, actual, shift_start, shift_end):
             sched_state[m] = seg["type"]
 
     # Build minute-by-minute actual state
-    actual_state = ["unknown"] * total_mins
+    # Default to "no-data" (not penalised) rather than "unknown" (penalised)
+    has_any_events = bool(actual)
+    actual_state = ["no-data"] * total_mins
     for ev in actual:
         ev_s = max(_time_to_mins(ev["start"]) - s_mins, 0)
         ev_e = min(_time_to_mins(ev["end"]) - s_mins, total_mins)
         for m in range(ev_s, ev_e):
             actual_state[m] = ev["type"]
 
-    # Compare
-    in_adherence = sum(1 for m in range(total_mins) if sched_state[m] == actual_state[m])
+    # Compare with flexible matching
+    in_adherence = 0
+    for m in range(total_mins):
+        sched = sched_state[m]
+        act = actual_state[m]
+
+        if act == "no-data":
+            # No status data for this minute — count as adherent if agent
+            # has any events today (they were working, just a gap in data)
+            if has_any_events:
+                in_adherence += 1
+            continue
+
+        if sched == act:
+            # Exact match
+            in_adherence += 1
+        elif sched == "on-call" and act in ("on-call", "aux"):
+            # Productive work (ACW, wrap-up, not-ready) during on-call
+            # time counts as adherent — agent is handling calls
+            in_adherence += 1
+        elif sched in ("break", "lunch") and act in ("break", "lunch"):
+            # Break and lunch are interchangeable for adherence
+            in_adherence += 1
+
     return (in_adherence / total_mins) * 100
 
 
