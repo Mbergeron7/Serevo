@@ -611,8 +611,18 @@ def absenteeism_report(lobs, date_obj, user=None, sheet=None, late_grace_mins=2,
             pto_entry = approved_timeoff.get(db_emp_id) if db_emp_id else None
             if pto_entry:
                 pto_type = (pto_entry.pto_type or "full").lower()
-                if pto_type == "full":
-                    # Full-day approved time off — skip entirely, not an absence
+                # Only VTO, vacation, unpaid, and appointment are excused.
+                # Sick, personal, bereavement, FMLA still count as absences.
+                _excused_codes = {"vto", "paid_vacation", "uto", "unpaid_time_off", "appointment"}
+                _pto_code = None
+                try:
+                    from app.models import TimeOffType
+                    tot = TimeOffType.query.get(pto_entry.time_off_type_id) if pto_entry.time_off_type_id else None
+                    _pto_code = (tot.code or "").lower() if tot else None
+                except Exception:
+                    pass
+                if pto_type == "full" and _pto_code in _excused_codes:
+                    # Full-day excused time off — skip entirely, not an absence
                     continue
 
             sh_start = datetime.datetime.combine(date_obj, datetime.time(*map(int, s["start"].split(":")[:2])))
@@ -644,10 +654,11 @@ def absenteeism_report(lobs, date_obj, user=None, sheet=None, late_grace_mins=2,
                 absent_rows.append({**base, "status": "No login" if (not is_today or now >= sh_end) else "Not logged in"})
                 continue
 
-            # Partial time off (appointment): don't flag late if the approved
-            # time covers the start of their shift, or early leave if it
-            # covers the end
-            if pto_entry and (pto_entry.pto_type or "").lower() == "partial":
+            # Partial time off (appointment/excused): don't flag late if the
+            # approved time covers the start of their shift, or early leave
+            # if it covers the end
+            _pto_start_mins = _pto_end_mins = None
+            if pto_entry and (pto_entry.pto_type or "").lower() == "partial" and _pto_code in _excused_codes:
                 # Parse approved times from the note (format "HH:MM–HH:MM: reason")
                 _pto_start_mins = _pto_end_mins = None
                 note = pto_entry.note or ""
@@ -659,8 +670,8 @@ def absenteeism_report(lobs, date_obj, user=None, sheet=None, late_grace_mins=2,
 
             delta = (first - sh_start).total_seconds() / 60
             if delta > late_grace_mins:
-                # Don't flag as late if partial time off covers shift start
-                if pto_entry and (pto_entry.pto_type or "").lower() == "partial":
+                # Don't flag as late if excused partial time off covers shift start
+                if pto_entry and (pto_entry.pto_type or "").lower() == "partial" and _pto_code in _excused_codes:
                     if _pto_start_mins is not None:
                         sh_start_mins = sh_start.hour * 60 + sh_start.minute
                         first_mins = first.hour * 60 + first.minute
@@ -677,8 +688,8 @@ def absenteeism_report(lobs, date_obj, user=None, sheet=None, late_grace_mins=2,
             if (last_end and not logged_back_in
                     and last_end < sh_end - datetime.timedelta(minutes=early_grace_mins)
                     and _is_offline(current)):
-                # Don't flag as early leave if partial time off covers shift end
-                if pto_entry and (pto_entry.pto_type or "").lower() == "partial":
+                # Don't flag as early leave if excused partial time off covers shift end
+                if pto_entry and (pto_entry.pto_type or "").lower() == "partial" and _pto_code in _excused_codes:
                     if _pto_end_mins is not None:
                         sh_end_mins = sh_end.hour * 60 + sh_end.minute
                         last_end_mins = last_end.hour * 60 + last_end.minute
