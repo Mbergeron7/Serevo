@@ -16,7 +16,7 @@ from collections import defaultdict
 from flask import (Blueprint, render_template, request, jsonify,
                    Response)
 from app.auth import login_required, admin_required, supervisor_required, get_current_user
-from app.models import db, Schedule, ShiftSegment, Employee, SegmentCode, PlanningUnit, org_scope_emp, org_scope_pu, org_scope_schedule
+from app.models import db, Schedule, ShiftSegment, Employee, SegmentCode, PlanningUnit, org_scope_emp, org_scope_pu, org_scope_schedule, org_scope
 from app.constants import LOB_ALL_LABEL
 
 log = logging.getLogger("serevo.scheduling")

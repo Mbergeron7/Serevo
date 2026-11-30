@@ -545,7 +545,7 @@ def index():
     selections = []
     if not (user and user.get("is_demo")):
         try:
-            from app.models import Selection
+            from app.models import Selection, org_scope
             selections = [{"id": s.id, "name": s.name,
                            "member_ids": [m.employee_id for m in s.members]}
                           for s in org_scope(Selection.query, Selection).filter_by(is_active=True).order_by(Selection.name).all()]
