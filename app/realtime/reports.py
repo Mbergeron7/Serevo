@@ -557,6 +557,21 @@ def absenteeism_report(lobs, date_obj, user=None, sheet=None, late_grace_mins=2,
     for e in events_all:
         ev_by_emp[str(e["employee_id"])].append(e)
 
+    # Load approved time off for this date — these agents should NOT be
+    # counted as absent, late, or early leave
+    approved_timeoff = {}  # employee_id (int) -> PTOEntry
+    try:
+        from app.models import PTOEntry
+        ptos = PTOEntry.query.filter(
+            PTOEntry.start_date <= date_obj,
+            PTOEntry.end_date >= date_obj,
+            PTOEntry.approval_status == "approved",
+        ).all()
+        for p in ptos:
+            approved_timeoff[p.employee_id] = p
+    except Exception:
+        pass
+
     # Also check TimeClock as secondary presence data
     clocked_in = {}  # ext employee_id → first clock_in datetime
     try:
@@ -572,12 +587,34 @@ def absenteeism_report(lobs, date_obj, user=None, sheet=None, late_grace_mins=2,
     except Exception:
         pass
 
+    # Build lookup: employee string ID → DB int ID for PTO matching
+    _emp_id_cache = {}
+    def _resolve_emp_db_id(ext_id):
+        if ext_id not in _emp_id_cache:
+            try:
+                from app.models import Employee
+                emp = Employee.query.filter_by(employee_id=str(ext_id)).first()
+                _emp_id_cache[ext_id] = emp.id if emp else None
+            except Exception:
+                _emp_id_cache[ext_id] = None
+        return _emp_id_cache[ext_id]
+
     for lob in lobs:
         shifts = _shifts(lob, date_obj, user, sheet)
         sched = len(shifts)
         absent = late = early = 0
         for s in shifts:
             ext = str(s.get("employee_id", ""))
+
+            # Check if this employee has approved time off today
+            db_emp_id = _resolve_emp_db_id(ext)
+            pto_entry = approved_timeoff.get(db_emp_id) if db_emp_id else None
+            if pto_entry:
+                pto_type = (pto_entry.pto_type or "full").lower()
+                if pto_type == "full":
+                    # Full-day approved time off — skip entirely, not an absence
+                    continue
+
             sh_start = datetime.datetime.combine(date_obj, datetime.time(*map(int, s["start"].split(":")[:2])))
             sh_end = datetime.datetime.combine(date_obj, datetime.time(*map(int, s["end"].split(":")[:2])))
             # Overnight shift: end is next day
@@ -607,24 +644,51 @@ def absenteeism_report(lobs, date_obj, user=None, sheet=None, late_grace_mins=2,
                 absent_rows.append({**base, "status": "No login" if (not is_today or now >= sh_end) else "Not logged in"})
                 continue
 
+            # Partial time off (appointment): don't flag late if the approved
+            # time covers the start of their shift, or early leave if it
+            # covers the end
+            if pto_entry and (pto_entry.pto_type or "").lower() == "partial":
+                # Parse approved times from the note (format "HH:MM–HH:MM: reason")
+                _pto_start_mins = _pto_end_mins = None
+                note = pto_entry.note or ""
+                import re
+                m = re.match(r"(\d{1,2}:\d{2})\s*[–-]\s*(\d{1,2}:\d{2})", note)
+                if m:
+                    _pto_start_mins = _mins(m.group(1))
+                    _pto_end_mins = _mins(m.group(2))
+
             delta = (first - sh_start).total_seconds() / 60
             if delta > late_grace_mins:
-                late += 1
-                late_rows.append({**base, "actual_start": first.strftime("%H:%M"),
-                                  "minutes_late": int(delta), "recent_status": current})
+                # Don't flag as late if partial time off covers shift start
+                if pto_entry and (pto_entry.pto_type or "").lower() == "partial":
+                    if _pto_start_mins is not None:
+                        sh_start_mins = sh_start.hour * 60 + sh_start.minute
+                        first_mins = first.hour * 60 + first.minute
+                        # If the approved time off window covers from shift start to when they logged in
+                        if _pto_start_mins <= sh_start_mins and _pto_end_mins >= first_mins - late_grace_mins:
+                            delta = 0  # not late — covered by approved time off
+                if delta > late_grace_mins:
+                    late += 1
+                    late_rows.append({**base, "actual_start": first.strftime("%H:%M"),
+                                      "minutes_late": int(delta), "recent_status": current})
 
-            # Early leave detection — mirrors WFM ticketing portal approach:
-            # 1. Agent must be currently offline (not still logged in)
-            # 2. Agent must NOT have logged back in after their last offline event
-            # 3. Last activity ended before shift_end minus grace period
-            # 4. For live shifts (today, shift not ended), only flag if agent
-            #    has been offline for 15+ minutes (avoids mid-shift break false positives)
+            # Early leave detection
             flag_early = False
             if (last_end and not logged_back_in
                     and last_end < sh_end - datetime.timedelta(minutes=early_grace_mins)
                     and _is_offline(current)):
-                if is_today and now < sh_end:
-                    # Shift still active — only flag if offline 15+ min
+                # Don't flag as early leave if partial time off covers shift end
+                if pto_entry and (pto_entry.pto_type or "").lower() == "partial":
+                    if _pto_end_mins is not None:
+                        sh_end_mins = sh_end.hour * 60 + sh_end.minute
+                        last_end_mins = last_end.hour * 60 + last_end.minute
+                        if _pto_start_mins <= last_end_mins + early_grace_mins and _pto_end_mins >= sh_end_mins:
+                            flag_early = False  # covered by approved time off
+                        else:
+                            flag_early = True
+                    else:
+                        flag_early = True
+                elif is_today and now < sh_end:
                     mins_offline = (now - last_end).total_seconds() / 60
                     flag_early = mins_offline >= 15
                 else:
