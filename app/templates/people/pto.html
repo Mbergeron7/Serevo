@@ -125,7 +125,7 @@
 </div>
 
 <div class="tab-bar">
-  <a href="/people/">Roster</a>
+  <a href="/people/" onclick="var u=sessionStorage.getItem('rosterURL');if(u){location.href=u;return false;}">Roster</a>
   <a href="/people/accommodations">Accommodations</a>
   <a href="/people/loa">Leave of Absence</a>
   <a href="/people/pto" class="active">Time Off &amp; Attendance</a>

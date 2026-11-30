@@ -159,7 +159,7 @@
 {% block content %}
 
 <div style="margin-bottom: 12px;">
-  <a href="/people/" onclick="if(document.referrer.includes('/people')){history.back();return false;}" style="font-size:.82rem; color:var(--text-muted); text-decoration:none;">&larr; Back to Roster</a>
+  <a href="/people/" onclick="var u=sessionStorage.getItem('rosterURL');if(u){location.href=u;return false;}if(document.referrer.includes('/people')){history.back();return false;}" style="font-size:.82rem; color:var(--text-muted); text-decoration:none;">&larr; Back to Roster</a>
 </div>
 
 <!-- ═══ Header ═══ -->

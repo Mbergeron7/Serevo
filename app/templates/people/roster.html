@@ -160,9 +160,9 @@
 
 <div class="tab-bar">
   <a href="/people/" class="active">Roster</a>
-  <a href="/people/accommodations">Accommodations</a>
-  <a href="/people/loa">Leave of Absence</a>
-  <a href="/people/pto">Time Off</a>
+  <a href="/people/accommodations" onclick="sessionStorage.setItem('rosterURL',location.href)">Accommodations</a>
+  <a href="/people/loa" onclick="sessionStorage.setItem('rosterURL',location.href)">Leave of Absence</a>
+  <a href="/people/pto" onclick="sessionStorage.setItem('rosterURL',location.href)">Time Off</a>
 </div>
 
 <div class="stat-row">
@@ -258,7 +258,7 @@
             data-contract="{{ emp['Contract Type']|default('Full-Time') }}"
             data-db-id="{{ emp['_db_id']|default('') }}">
           <td style="font-weight:600;">
-            <a href="/people/{{ emp['_db_id'] or emp['Employee ID'] }}/profile" style="color:var(--brand-accent); text-decoration:none;" title="View profile">{{ full_name }}</a>
+            <a href="/people/{{ emp['_db_id'] or emp['Employee ID'] }}/profile" style="color:var(--brand-accent); text-decoration:none;" title="View profile" onclick="sessionStorage.setItem('rosterURL',location.href)">{{ full_name }}</a>
           </td>
           <td>
             {% set st = emp['Status']|default('Active')|lower|trim %}
