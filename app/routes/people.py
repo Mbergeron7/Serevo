@@ -159,8 +159,12 @@ def roster():
     # Count stats
     active = [e for e in employees
               if str(e.get("Status", "")).strip().lower() in ("active", "")]
-    # LOB dropdown — single canonical source
-    all_pu_names = PlanningUnit.get_available_lob_names()
+    # LOB dropdown — union of PU names and actual employee LOBs so every
+    # employee is reachable by at least one checkbox.
+    all_pu_names = sorted(set(PlanningUnit.get_available_lob_names()) | {
+        str(e.get("Latest Skill Name", "")).strip()
+        for e in employees if str(e.get("Latest Skill Name", "")).strip()
+    })
 
     rotation_map = {}  # placeholder — rotation feature not yet wired
 
