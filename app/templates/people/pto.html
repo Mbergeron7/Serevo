@@ -495,9 +495,9 @@ function deletePTOEntry(id, name) {
 }
 
 function approvePTO(id) {
-  fetch('/approvals/api/pto/action', {
+  fetch('/approvals/api/pto/decide', {
     method: 'POST', headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({ id: id, action: 'approve' }),
+    body: JSON.stringify({ id: id, decision: 'approved' }),
   })
   .then(r => r.json())
   .then(d => {
@@ -507,9 +507,9 @@ function approvePTO(id) {
 }
 function denyPTO(id) {
   if (!confirm('Deny this time-off request?')) return;
-  fetch('/approvals/api/pto/action', {
+  fetch('/approvals/api/pto/decide', {
     method: 'POST', headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({ id: id, action: 'deny' }),
+    body: JSON.stringify({ id: id, decision: 'denied' }),
   })
   .then(r => r.json())
   .then(d => {

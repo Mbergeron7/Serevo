@@ -904,7 +904,7 @@ def my_quality():
 # BADGES
 # ═════════════════════════════════════════════════════════════
 
-@agent_bp.route("/portal/badges", methods=["GET"])
+@agent_bp.route("/portal/badges", methods=["GET", "POST"])
 @login_required
 def portal_badges():
     """Return the agent's earned badges + all available badge definitions."""
