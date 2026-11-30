@@ -902,8 +902,7 @@ def _build_db_actuals(employee_id, date_obj, shift_start, shift_end):
     if not employee_id:
         return []
     try:
-        from app import db
-        from app.models import AgentStatusEvent, Employee
+        from app.models import db, AgentStatusEvent, Employee
 
         # Resolve alphanumeric employee_id to integer DB id
         db_emp_id = employee_id
