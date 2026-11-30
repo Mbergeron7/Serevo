@@ -185,10 +185,9 @@ nav .user-name {
 main {
   flex: 1;
   padding: 32px 24px;
-  max-width: 1100px;
+  max-width: 1440px;
   width: 100%;
   margin: 0 auto;
-  overflow-x: hidden;
 }
 
 /* ---------- footer ---------- */
@@ -708,8 +707,7 @@ th[data-sort-dir] .sort-indicator { opacity: 0.7; }
   .stat-row > [class*="stat"] { flex: 1 1 calc(50% - .5rem); padding: 14px 10px; }
 }
 
-/* ── Global anti-scroll: prevent any flex row from overflowing main ── */
-main { overflow-x: hidden; }
+/* ── Global: tables scroll inside their wrapper, main doesn't clip ── */
 main > *, main > * > * { max-width: 100%; }
 
 /* ── Stat cards used across pages — override inline min-width ── */
