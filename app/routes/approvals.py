@@ -80,20 +80,21 @@ def list_pto():
         if status_filter != "all":
             q = q.filter(PTOEntry.approval_status == status_filter)
         entries = q.order_by(PTOEntry.start_date.desc()).limit(100).all()
+        log.info(f"PTO list: filter={status_filter}, found {len(entries)} entries")
         result = []
         for e in entries:
             emp = Employee.query.get(e.employee_id)
             tot = e.time_off_type
             result.append({
                 "id": e.id,
-                "employee": emp.full_name if emp else f"#{e.employee_id}",
+                "employee": emp.full_name if emp else f"Employee #{e.employee_id}",
                 "employee_id": e.employee_id,
-                "start_date": e.start_date.isoformat(),
-                "end_date": e.end_date.isoformat(),
-                "pto_type": e.pto_type,
+                "start_date": e.start_date.isoformat() if e.start_date else "",
+                "end_date": e.end_date.isoformat() if e.end_date else "",
+                "pto_type": e.pto_type or "full",
                 "time_off_type": tot.name if tot else "PTO",
                 "note": e.note or "",
-                "status": e.approval_status,
+                "status": e.approval_status or "pending",
             })
         return jsonify({"success": True, "entries": result})
     except Exception as e:

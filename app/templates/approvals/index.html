@@ -24,8 +24,10 @@
 <div style="margin-bottom:1rem;display:flex;align-items:center;gap:10px;">
   <label style="font-size:.85rem;color:var(--text-muted);">Show:</label>
   <select id="statusFilter" onchange="loadCurrentTab()" style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:.85rem;">
-    <option value="pending">Pending</option>
     <option value="all">All</option>
+    <option value="pending">Pending</option>
+    <option value="approved">Approved</option>
+    <option value="denied">Denied</option>
   </select>
 </div>
 
@@ -137,11 +139,22 @@ function fmtDate(d) {
 // ── PTO ────────────────────────────────────
 async function loadPTO() {
   const status = document.getElementById('statusFilter').value;
-  const data = await api('/approvals/api/pto', {status});
+  let data;
+  try {
+    data = await api('/approvals/api/pto', {status});
+  } catch(err) {
+    console.error('PTO load error', err);
+    document.getElementById('ptoList').innerHTML = '';
+    document.getElementById('ptoEmpty').innerHTML = '<p>Error loading time-off requests.</p>';
+    document.getElementById('ptoEmpty').style.display = '';
+    return;
+  }
   const list = document.getElementById('ptoList');
   const empty = document.getElementById('ptoEmpty');
-  if (!data.success || !data.entries.length) {
-    list.innerHTML = ''; empty.style.display = '';
+  if (!data.success || !data.entries || !data.entries.length) {
+    list.innerHTML = '';
+    empty.innerHTML = '<p>No ' + (status === 'all' ? '' : status + ' ') + 'time-off requests.</p>';
+    empty.style.display = '';
     return;
   }
   empty.style.display = 'none';
