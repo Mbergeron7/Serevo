@@ -270,23 +270,26 @@ def create_app():
     except Exception as e:
         log.warning(f"seed_adherence_codes() failed: {e}")
 
-    # Seed default time-off types if none exist
+    # Ensure standard time-off types exist (adds missing ones, skips existing codes)
     try:
         from app.models import TimeOffType
-        if TimeOffType.query.count() == 0:
-            defaults = [
-                {"code": "vacation", "label": "Vacation", "color": "#3b82f6", "is_paid": True, "requires_approval": True, "sort_order": 1},
-                {"code": "sick", "label": "Sick", "color": "#ef4444", "is_paid": True, "requires_approval": True, "sort_order": 2},
-                {"code": "personal", "label": "Personal", "color": "#8b5cf6", "is_paid": True, "requires_approval": True, "sort_order": 3},
-                {"code": "vto", "label": "VTO (Voluntary Time Off)", "color": "#10b981", "is_paid": False, "requires_approval": True, "sort_order": 4},
-                {"code": "appointment", "label": "Appointment", "color": "#f59e0b", "is_paid": True, "requires_approval": True, "sort_order": 5},
-                {"code": "bereavement", "label": "Bereavement", "color": "#6b7280", "is_paid": True, "requires_approval": True, "sort_order": 6},
-                {"code": "fmla", "label": "FMLA", "color": "#6b7280", "is_paid": False, "requires_approval": True, "sort_order": 7},
-            ]
-            for d in defaults:
+        defaults = [
+            {"code": "vto", "label": "VTO (Voluntary Time Off)", "color": "#10b981", "is_paid": False, "requires_approval": True, "sort_order": 4},
+            {"code": "appointment", "label": "Appointment", "color": "#f59e0b", "is_paid": True, "requires_approval": True, "sort_order": 5},
+            {"code": "sick", "label": "Sick", "color": "#ef4444", "is_paid": True, "requires_approval": True, "sort_order": 2},
+            {"code": "personal", "label": "Personal", "color": "#8b5cf6", "is_paid": True, "requires_approval": True, "sort_order": 3},
+            {"code": "bereavement", "label": "Bereavement", "color": "#6b7280", "is_paid": True, "requires_approval": True, "sort_order": 6},
+            {"code": "fmla", "label": "FMLA", "color": "#6b7280", "is_paid": False, "requires_approval": True, "sort_order": 7},
+        ]
+        existing_codes = {t.code for t in TimeOffType.query.all()}
+        added = 0
+        for d in defaults:
+            if d["code"] not in existing_codes:
                 db.session.add(TimeOffType(**d))
+                added += 1
+        if added:
             db.session.commit()
-            log.info("Seeded default time-off types")
+            log.info(f"Added {added} missing time-off types")
     except Exception as e:
         log.warning(f"seed_time_off_types failed: {e}")
         try:
