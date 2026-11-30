@@ -843,7 +843,7 @@ def my_pto_requests():
 
     # Also return available time-off types for the request form
     types = TimeOffType.query.filter_by(is_active=True).order_by(TimeOffType.sort_order).all()
-    type_list = [{"id": t.id, "label": t.label, "color": t.color} for t in types]
+    type_list = [{"id": t.id, "code": t.code, "label": t.label, "color": t.color} for t in types]
 
     return jsonify({"success": True, "requests": rows, "types": type_list})
 

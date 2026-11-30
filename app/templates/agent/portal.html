@@ -196,12 +196,22 @@
 <!-- ═══ My Balances Panel ═══ -->
 <div class="p-panel" id="pp-balances">
   <div class="p-card">
-    <div class="p-card-header">PTO Balances — Current Year
-      <div style="display:flex; gap:8px;">
+    <div class="p-card-header" style="flex-wrap:wrap; gap:8px;">
+      <span>Time Off</span>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <button class="btn btn-outline" style="font-size:.75rem; padding:4px 12px;" onclick="loadBalances()">↻ Refresh</button>
         <button class="btn" style="font-size:.75rem; padding:4px 14px; background:var(--brand-accent); color:#fff;" onclick="openPtoModal()">+ Request Time Off</button>
+        <button class="btn" style="font-size:.75rem; padding:4px 14px; background:#10b981; color:#fff;" onclick="openPtoModal('vto')">+ Request VTO</button>
       </div>
     </div>
+    <div class="p-card-body">
+      <p style="font-size:.78rem; color:var(--text-muted); margin:0 0 10px; padding:8px 12px; background:var(--bg); border-radius:6px;">
+        📋 <strong>Request</strong> time off, VTO, or appointment time here. For <strong>WFM-posted VTO/OT</strong> opportunities, check the <strong>Shift Market</strong> tab.
+      </p>
+    </div>
+  </div>
+  <div class="p-card">
+    <div class="p-card-header">PTO Balances — Current Year</div>
     <div class="p-card-body" id="balancesBody">
       <p class="empty-msg">Loading…</p>
     </div>
@@ -762,10 +772,15 @@ async function loadPtoRequests() {
   el.innerHTML = html;
 }
 
-function openPtoModal() {
+function openPtoModal(presetType) {
   const sel = document.getElementById('pto_type_id');
   if (_ptoTypes.length) {
     sel.innerHTML = _ptoTypes.map(t => `<option value="${t.id}">${esc(t.label)}</option>`).join('');
+    // Auto-select VTO or appointment type if requested
+    if (presetType) {
+      const match = _ptoTypes.find(t => t.code === presetType || t.label.toLowerCase().includes(presetType));
+      if (match) sel.value = match.id;
+    }
   } else {
     sel.innerHTML = '<option value="">No types available</option>';
   }
