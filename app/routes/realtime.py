@@ -893,18 +893,36 @@ def _build_demo_actuals(scheduled, shift_start, shift_end, date_obj, emp_name):
 
 
 def _build_db_actuals(employee_id, date_obj, shift_start, shift_end):
-    """Load actual status events from AgentStatusEvent model."""
+    """Load actual status events from AgentStatusEvent model.
+
+    employee_id can be the alphanumeric Employee.employee_id string
+    (from Schedule.to_dict) or the integer Employee.id DB primary key.
+    AgentStatusEvent.employee_id is the integer FK, so we resolve if needed.
+    """
     if not employee_id:
         return []
     try:
         from app import db
-        from app.models import AgentStatusEvent
+        from app.models import AgentStatusEvent, Employee
+
+        # Resolve alphanumeric employee_id to integer DB id
+        db_emp_id = employee_id
+        if not isinstance(employee_id, int):
+            try:
+                db_emp_id = int(employee_id)
+            except (ValueError, TypeError):
+                # It's a string like "EMP001" — look up the DB id
+                emp = Employee.query.filter_by(employee_id=str(employee_id)).first()
+                db_emp_id = emp.id if emp else None
+        if not db_emp_id:
+            return []
+
         start_dt = datetime.datetime.combine(date_obj, datetime.time(
             *map(int, shift_start.split(":"))))
         end_dt = datetime.datetime.combine(date_obj, datetime.time(
             *map(int, shift_end.split(":"))))
         events = (AgentStatusEvent.query
-                  .filter_by(employee_id=employee_id)
+                  .filter_by(employee_id=db_emp_id)
                   .filter(AgentStatusEvent.start_ts >= start_dt,
                           AgentStatusEvent.start_ts < end_dt)
                   .order_by(AgentStatusEvent.start_ts)
