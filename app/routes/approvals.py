@@ -92,7 +92,7 @@ def list_pto():
                 "start_date": e.start_date.isoformat() if e.start_date else "",
                 "end_date": e.end_date.isoformat() if e.end_date else "",
                 "pto_type": e.pto_type or "full",
-                "time_off_type": tot.name if tot else "PTO",
+                "time_off_type": tot.label if tot else "PTO",
                 "note": e.note or "",
                 "status": e.approval_status or "pending",
             })
