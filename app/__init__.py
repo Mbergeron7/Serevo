@@ -506,6 +506,52 @@ def create_app():
     def health():
         return {"status": "ok", "brand": cfg.BRAND_NAME, "demo": cfg.is_demo}
 
+    @app.route("/health/seed-totypes")
+    def seed_totypes():
+        """One-shot: add missing time-off types and return results."""
+        results = []
+        try:
+            existing = db.session.execute(db.text("SELECT id, code, label, organization_id FROM time_off_types ORDER BY id")).fetchall()
+            results.append({"existing": [{"id": r[0], "code": r[1], "label": r[2], "org": r[3]} for r in existing]})
+
+            # Get columns in the table
+            cols = db.session.execute(db.text(
+                "SELECT column_name FROM information_schema.columns WHERE table_name='time_off_types' ORDER BY ordinal_position"
+            )).fetchall()
+            results.append({"columns": [r[0] for r in cols]})
+
+            existing_labels = {str(r[2]).strip().lower() for r in existing}
+            org_id = existing[0][3] if existing else None
+            if org_id is None:
+                org_row = db.session.execute(db.text("SELECT id FROM organizations LIMIT 1")).first()
+                org_id = org_row[0] if org_row else None
+
+            defaults = [
+                {"code": "vto", "label": "VTO (Voluntary Time Off)", "color": "#10b981", "is_paid": False, "sort_order": 4},
+                {"code": "appointment", "label": "Appointment", "color": "#f59e0b", "is_paid": True, "sort_order": 5},
+                {"code": "sick", "label": "Sick", "color": "#ef4444", "is_paid": True, "sort_order": 2},
+                {"code": "personal", "label": "Personal", "color": "#8b5cf6", "is_paid": True, "sort_order": 3},
+                {"code": "bereavement", "label": "Bereavement", "color": "#6b7280", "is_paid": True, "sort_order": 6},
+                {"code": "fmla", "label": "FMLA", "color": "#6b7280", "is_paid": False, "sort_order": 7},
+            ]
+            for d in defaults:
+                if d["label"].strip().lower() in existing_labels:
+                    results.append({"skip": d["label"], "reason": "already exists"})
+                    continue
+                try:
+                    db.session.execute(db.text(
+                        "INSERT INTO time_off_types (code, label, color, is_paid, requires_approval, sort_order, is_active, is_default, organization_id, created_at) "
+                        "VALUES (:code, :label, :color, :is_paid, true, :sort_order, true, false, :org_id, NOW())"
+                    ), {**d, "org_id": org_id})
+                    db.session.commit()
+                    results.append({"added": d["label"]})
+                except Exception as ie:
+                    db.session.rollback()
+                    results.append({"failed": d["label"], "error": str(ie)})
+        except Exception as e:
+            results.append({"error": str(e)})
+        return {"results": results}
+
     @app.route("/health/org-debug")
     def org_debug():
         """Diagnostic endpoint — shows org column status and record counts."""
