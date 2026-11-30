@@ -304,28 +304,52 @@
 
 <!-- ═══ PTO Request Modal ═══ -->
 <div id="ptoModal" class="mini-modal" style="display:none;" onclick="if(event.target===this)closePtoModal()">
-  <div class="modal">
+  <div class="modal" style="max-width:440px;">
     <h3>Request Time Off</h3>
     <form onsubmit="return submitPtoRequest(event)">
       <div class="form-group">
-        <label>Type</label>
+        <label>Time Off Type</label>
         <select id="pto_type_id" required>
           <option value="">Loading…</option>
         </select>
+      </div>
+      <div class="form-group">
+        <label>Duration</label>
+        <div style="display:flex; gap:8px;">
+          <label style="display:flex; align-items:center; gap:4px; font-weight:400; font-size:.85rem; cursor:pointer;">
+            <input type="radio" name="pto_duration" value="full" checked onchange="togglePartialFields()"> Full Day(s)
+          </label>
+          <label style="display:flex; align-items:center; gap:4px; font-weight:400; font-size:.85rem; cursor:pointer;">
+            <input type="radio" name="pto_duration" value="partial" onchange="togglePartialFields()"> Partial Day / Appointment
+          </label>
+        </div>
       </div>
       <div style="display:flex; gap:12px;">
         <div class="form-group" style="flex:1;">
           <label>Start Date</label>
           <input type="date" id="pto_start" required>
         </div>
-        <div class="form-group" style="flex:1;">
+        <div class="form-group" style="flex:1;" id="pto_end_group">
           <label>End Date</label>
           <input type="date" id="pto_end" required>
         </div>
       </div>
+      <div id="partialTimeFields" style="display:none;">
+        <div style="display:flex; gap:12px;">
+          <div class="form-group" style="flex:1;">
+            <label>From</label>
+            <input type="time" id="pto_time_start" value="09:00">
+          </div>
+          <div class="form-group" style="flex:1;">
+            <label>To</label>
+            <input type="time" id="pto_time_end" value="17:00">
+          </div>
+        </div>
+        <p style="font-size:.75rem; color:var(--text-muted); margin:0 0 8px;">Specify the hours you need off (e.g., doctor's appointment 14:00–16:00).</p>
+      </div>
       <div class="form-group">
         <label>Note (optional)</label>
-        <textarea id="pto_note" rows="2" style="resize:vertical;"></textarea>
+        <textarea id="pto_note" rows="2" style="resize:vertical;" placeholder="Reason for request…"></textarea>
       </div>
       <div id="ptoDensityHint" style="display:none; padding:8px 12px; margin-top:4px; border-radius:6px; background:var(--warning-bg, #fef9c3); border:1px solid var(--warning-border, #f59e0b); font-size:.78rem; color:var(--warning-text, #854d0e);">
         💡 <strong>Tip:</strong> Check with your supervisor about team availability before requesting popular dates like holidays or long weekends.
@@ -768,20 +792,53 @@ function openPtoModal() {
       }
     }
   };
-  document.getElementById('pto_start').addEventListener('change', _showHintIfNeeded);
+  document.getElementById('pto_start').addEventListener('change', () => {
+    _showHintIfNeeded();
+    // Sync end date in partial mode
+    if (document.querySelector('input[name="pto_duration"]:checked').value === 'partial') {
+      document.getElementById('pto_end').value = document.getElementById('pto_start').value;
+    }
+  });
   document.getElementById('pto_end').addEventListener('change', _showHintIfNeeded);
+  // Reset to full day mode
+  document.querySelector('input[name="pto_duration"][value="full"]').checked = true;
+  togglePartialFields();
   document.getElementById('ptoModal').style.display = 'flex';
 }
 function closePtoModal() { document.getElementById('ptoModal').style.display = 'none'; }
 
+function togglePartialFields() {
+  const isPartial = document.querySelector('input[name="pto_duration"]:checked').value === 'partial';
+  document.getElementById('partialTimeFields').style.display = isPartial ? '' : 'none';
+  // For partial day, hide end date (same day) and auto-set it
+  const endGroup = document.getElementById('pto_end_group');
+  if (isPartial) {
+    endGroup.style.display = 'none';
+    document.getElementById('pto_end').value = document.getElementById('pto_start').value;
+  } else {
+    endGroup.style.display = '';
+  }
+}
+
 async function submitPtoRequest(e) {
   e.preventDefault();
-  const data = await api('/api/agent/time-off', {
-    start_date: document.getElementById('pto_start').value,
-    end_date: document.getElementById('pto_end').value,
+  const isPartial = document.querySelector('input[name="pto_duration"]:checked').value === 'partial';
+  const startDate = document.getElementById('pto_start').value;
+  const body = {
+    start_date: startDate,
+    end_date: isPartial ? startDate : document.getElementById('pto_end').value,
     time_off_type_id: document.getElementById('pto_type_id').value,
+    pto_type: isPartial ? 'partial' : 'full',
     note: document.getElementById('pto_note').value,
-  });
+  };
+  if (isPartial) {
+    body.time_start = document.getElementById('pto_time_start').value;
+    body.time_end = document.getElementById('pto_time_end').value;
+    // Add times to note for visibility
+    if (!body.note) body.note = '';
+    body.note = `${body.time_start}–${body.time_end}` + (body.note ? ': ' + body.note : '');
+  }
+  const data = await api('/api/agent/time-off', body);
   if (data.ok) { closePtoModal(); loadBalances(); loadPtoRequests(); }
   else { alert(data.error || 'Request failed'); }
   return false;
