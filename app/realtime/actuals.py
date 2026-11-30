@@ -78,6 +78,7 @@ def get_interval_actuals(lob, date_obj, user=None, sheet=None):
 def _db_interval_actuals(lob, date_obj):
     try:
         from app.models import db, IntervalActual, PlanningUnit, org_scope_pu
+        from collections import defaultdict
         pu = org_scope_pu().filter(db.func.lower(PlanningUnit.name) == lob.lower()).first()
         if not pu:
             return []
@@ -88,7 +89,79 @@ def _db_interval_actuals(lob, date_obj):
             IntervalActual.timestamp >= start,
             IntervalActual.timestamp < end,
         ).order_by(IntervalActual.timestamp).all()
-        return [r.to_dict() for r in rows]
+
+        # Aggregate across routes: a PU with multiple routes can have
+        # separate rows per route for the same interval.  SUM volume
+        # metrics and weighted-average rate metrics per interval.
+        #
+        # Step 1: per (time, route_id) — max to dedup legacy copies
+        # (same data stored with route_id=NULL and a real route_id).
+        per_route = defaultdict(lambda: {
+            "offered": 0, "answered": 0, "answered_within": 0,
+            "abandoned": 0, "rolled": 0,
+            "asa": 0.0, "aht": 0.0, "max_queued": None,
+        })
+        ts_map = {}  # time_s -> timestamp for output
+        for r in rows:
+            ts = r.timestamp
+            time_s = ts.strftime("%H:%M")
+            route = r.route_id or "__none__"
+            key = (time_s, route)
+            b = per_route[key]
+            b["offered"]         = max(b["offered"],         int(r.offered or 0))
+            b["answered"]        = max(b["answered"],        int(r.answered or 0))
+            b["answered_within"] = max(b["answered_within"], int(r.answered_within or 0))
+            b["abandoned"]       = max(b["abandoned"],       int(r.abandoned or 0))
+            b["rolled"]          = max(b["rolled"],          int(r.rolled or 0))
+            if r.asa_secs is not None:
+                b["asa"] = max(b["asa"], float(r.asa_secs))
+            if r.aht_secs is not None:
+                b["aht"] = max(b["aht"], float(r.aht_secs))
+            if r.max_queued is not None:
+                b["max_queued"] = max(b["max_queued"] or 0, r.max_queued)
+            ts_map[time_s] = ts
+
+        # Step 2: sum across routes per interval
+        buckets = defaultdict(lambda: {
+            "offered": 0, "answered": 0, "answered_within": 0,
+            "abandoned": 0, "rolled": 0,
+            "asa_w": 0.0, "asa_n": 0, "aht_w": 0.0, "aht_n": 0,
+            "max_queued": None,
+        })
+        for (time_s, _route), vals in per_route.items():
+            b = buckets[time_s]
+            b["offered"]         += vals["offered"]
+            b["answered"]        += vals["answered"]
+            b["answered_within"] += vals["answered_within"]
+            b["abandoned"]       += vals["abandoned"]
+            b["rolled"]          += vals["rolled"]
+            ans = vals["answered"]
+            if vals["asa"] > 0 and ans > 0:
+                b["asa_w"] += vals["asa"] * ans
+                b["asa_n"] += ans
+            if vals["aht"] > 0 and ans > 0:
+                b["aht_w"] += vals["aht"] * ans
+                b["aht_n"] += ans
+            if vals["max_queued"] is not None:
+                b["max_queued"] = max(b["max_queued"] or 0, vals["max_queued"])
+
+        result = []
+        for time_s in sorted(buckets.keys()):
+            b = buckets[time_s]
+            ts = ts_map[time_s]
+            result.append({
+                "time": time_s,
+                "timestamp": ts.strftime("%Y-%m-%d %H:%M"),
+                "offered": b["offered"],
+                "answered": b["answered"],
+                "answered_within": b["answered_within"],
+                "abandoned": b["abandoned"],
+                "rolled": b["rolled"],
+                "asa": round(b["asa_w"] / b["asa_n"], 1) if b["asa_n"] else None,
+                "aht": round(b["aht_w"] / b["aht_n"], 1) if b["aht_n"] else None,
+                "max_queued": b["max_queued"],
+            })
+        return result
     except Exception as e:
         try:
             from app import db as _db

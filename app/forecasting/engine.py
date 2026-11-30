@@ -482,27 +482,58 @@ def get_historical_actuals(lob, start_date, end_date):
         end_str = end_date.strftime("%Y-%m-%d")
         rows = _build_actuals_query(unit, start_str, end_str).all()
 
-        # Deduplicate: the OR-based query can return multiple rows for the
-        # same (date, time) when data exists with both a route_id AND a NULL
-        # route_id for the same planning unit.  Collapse to one row per
-        # interval by keeping the MAX of each metric (duplicates are
-        # typically exact copies; max picks the real value over zeros).
+        # Aggregate across routes: a PU with multiple routes will have
+        # separate rows per route for the same interval.  SUM volume
+        # metrics (offered, answered, abandoned) and weighted-average
+        # rate metrics (AHT, ASA) so the forecast sees the full volume.
+        #
+        # Legacy duplicates (same data with route_id=NULL *and* a real
+        # route_id) are handled by grouping per route_id first: for each
+        # (date, time) we keep the best value per route_id (covering the
+        # NULL-route legacy copy vs the tagged copy), then sum across
+        # distinct routes.
         from collections import defaultdict
-        buckets = defaultdict(lambda: {"offered": 0, "answered": 0,
-                                        "abandoned": 0, "aht": 0, "asa": 0})
+
+        # Step 1: per (date, time, route_id) — max to dedup legacy copies
+        per_route = defaultdict(lambda: {"offered": 0, "answered": 0,
+                                          "abandoned": 0, "aht": 0, "asa": 0})
         for r in rows:
             ts = r.timestamp
-            key = (ts.strftime("%Y-%m-%d"), ts.strftime("%H:%M"))
-            b = buckets[key]
+            route = r.route_id or "__none__"
+            key = (ts.strftime("%Y-%m-%d"), ts.strftime("%H:%M"), route)
+            b = per_route[key]
             b["offered"]   = max(b["offered"],   float(r.offered or 0))
             b["answered"]  = max(b["answered"],  float(r.answered or 0))
             b["abandoned"] = max(b["abandoned"], float(r.abandoned or 0))
             b["aht"]       = max(b["aht"],       float(r.aht_secs or 0))
             b["asa"]       = max(b["asa"],       float(r.asa_secs or 0))
 
+        # Step 2: sum across routes per (date, time)
+        buckets = defaultdict(lambda: {"offered": 0, "answered": 0,
+                                        "abandoned": 0,
+                                        "aht_w": 0.0, "aht_n": 0,
+                                        "asa_w": 0.0, "asa_n": 0})
+        for (date_s, time_s, _route), vals in per_route.items():
+            b = buckets[(date_s, time_s)]
+            b["offered"]   += vals["offered"]
+            b["answered"]  += vals["answered"]
+            b["abandoned"] += vals["abandoned"]
+            if vals["aht"] > 0 and vals["answered"] > 0:
+                b["aht_w"] += vals["aht"] * vals["answered"]
+                b["aht_n"] += vals["answered"]
+            if vals["asa"] > 0 and vals["answered"] > 0:
+                b["asa_w"] += vals["asa"] * vals["answered"]
+                b["asa_n"] += vals["answered"]
+
         results = []
-        for (date_s, time_s), vals in sorted(buckets.items()):
-            results.append({"date": date_s, "time": time_s, **vals})
+        for (date_s, time_s), b in sorted(buckets.items()):
+            results.append({
+                "date": date_s, "time": time_s,
+                "offered": b["offered"], "answered": b["answered"],
+                "abandoned": b["abandoned"],
+                "aht": round(b["aht_w"] / b["aht_n"], 1) if b["aht_n"] else 0,
+                "asa": round(b["asa_w"] / b["asa_n"], 1) if b["asa_n"] else 0,
+            })
 
         return results, None
     except Exception as e:
