@@ -612,10 +612,17 @@ function filterTable() {
     const lob    = row.dataset.lob || '';
     const status = row.dataset.status || '';
     const tl     = row.dataset.tl || '';
+    // Status aliases — the badge renderer and the filter must agree
+    const statusAliases = {
+      'on leave': ['on leave', 'loa', 'leave of absence'],
+      'active':   ['active', ''],
+    };
+    const statusMatch = !statusQ || status === statusQ ||
+      (statusAliases[statusQ] && statusAliases[statusQ].includes(status));
     const match = (
       (!nameQ || name.includes(nameQ)) &&
       (lobAll || lobSel.map(l=>l.toLowerCase()).includes(lob)) &&
-      (!statusQ || status === statusQ) &&
+      statusMatch &&
       (!tlQ || tl === tlQ)
     );
     if (match) filtered.push(row);
