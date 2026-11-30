@@ -1243,7 +1243,7 @@ function openAssignModal(type, editData) {
   fetch(endpoints[type])
     .then(r => r.json())
     .then(data => {
-      const items = data.items || data.units || data.groups || [];
+      const items = Array.isArray(data) ? data : (data.items || data.units || data.groups || []);
       sel.innerHTML = '<option value="">— Select —</option>';
       items.forEach(item => {
         const opt = document.createElement('option');

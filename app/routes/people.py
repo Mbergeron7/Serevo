@@ -636,8 +636,16 @@ def profile_contracts_list():
 @people_bp.route("/api/profile/selections-list")
 @supervisor_required
 def profile_selections_list():
-    items = org_scope(Selection.query, Selection).filter_by(is_active=True).order_by(Selection.name).all()
-    return jsonify({"items": [{"id": s.id, "name": s.name} for s in items]})
+    try:
+        # Check total count without filters first
+        total = Selection.query.count()
+        active = Selection.query.filter_by(is_active=True).count()
+        items = org_scope(Selection.query, Selection).filter_by(is_active=True).order_by(Selection.name).all()
+        log.info(f"Selections list: total={total}, active={active}, org_scoped={len(items)}")
+        return jsonify({"items": [{"id": s.id, "name": s.name} for s in items]})
+    except Exception as e:
+        log.exception("Selections list error")
+        return jsonify({"items": [], "error": str(e)})
 
 
 @people_bp.route("/api/profile/shift-sequences-list")
