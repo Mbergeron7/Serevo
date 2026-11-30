@@ -251,7 +251,7 @@ def skills_page():
     if user and user.get("is_demo"):
         from app.demo_data import get_demo_skills_config
         return render_template("settings/skills.html", items=get_demo_skills_config())
-    from app.models import SkillGroup, SkillMapping
+    from app.models import SkillGroup, SkillMapping, org_scope
     try:
         groups = org_scope(SkillGroup.query, SkillGroup).order_by(SkillGroup.name).all()
         items = []
@@ -322,7 +322,7 @@ def selections_page():
     if user and user.get("is_demo"):
         from app.demo_data import get_demo_selections
         return render_template("settings/selections.html", items=get_demo_selections())
-    from app.models import Selection, SelectionMember
+    from app.models import Selection, SelectionMember, org_scope
     try:
         sels = org_scope(Selection.query, Selection).order_by(Selection.name).all()
         items = []
@@ -397,7 +397,7 @@ def shift_sequences_page():
                                items=data["items"],
                                shift_templates=data.get("shift_templates", []),
                                day_models=data.get("day_models", []))
-    from app.models import ShiftSequence, ShiftTemplate, DayModel
+    from app.models import ShiftSequence, ShiftTemplate, DayModel, org_scope
     items, shift_templates, day_models = [], [], []
     try:
         seqs = org_scope(ShiftSequence.query, ShiftSequence).order_by(ShiftSequence.name).all()
@@ -528,7 +528,7 @@ def special_days_page():
     if dg:
         return dg
     try:
-        from app.models import SpecialDay, PlanningUnit
+        from app.models import SpecialDay, PlanningUnit, org_scope
         special_days = [sd.to_dict() for sd in org_scope(SpecialDay.query, SpecialDay).order_by(SpecialDay.date).all()]
         planning_units = [{"id": pu.id, "name": pu.name} for pu in PlanningUnit.get_all_active(include_children=False)]
     except Exception as e:

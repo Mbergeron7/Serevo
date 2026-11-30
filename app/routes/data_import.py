@@ -766,7 +766,7 @@ def debug_skills(emp_id_str):
 @admin_required
 def debug_employee(emp_id_str):
     """Diagnostic page: show everything we know about an employee by employee_id."""
-    from app.models import db, Employee, DataUpload
+    from app.models import db, Employee, DataUpload, org_scope
     emp = Employee.query.filter_by(employee_id=emp_id_str).first()
 
     # Also try partial matches
