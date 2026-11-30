@@ -270,7 +270,7 @@ def create_app():
     except Exception as e:
         log.warning(f"seed_adherence_codes() failed: {e}")
 
-    # Ensure standard time-off types exist (adds missing ones, skips existing codes)
+    # Ensure standard time-off types exist (adds missing ones by label)
     try:
         from app.models import TimeOffType
         defaults = [
@@ -281,12 +281,21 @@ def create_app():
             {"code": "bereavement", "label": "Bereavement", "color": "#6b7280", "is_paid": True, "requires_approval": True, "sort_order": 6},
             {"code": "fmla", "label": "FMLA", "color": "#6b7280", "is_paid": False, "requires_approval": True, "sort_order": 7},
         ]
-        existing_codes = {t.code for t in TimeOffType.query.all()}
+        # Check by label (more reliable than code which may not exist in older schemas)
+        existing = db.session.execute(db.text("SELECT label FROM time_off_types")).fetchall()
+        existing_labels = {str(r[0]).strip().lower() for r in existing}
         added = 0
         for d in defaults:
-            if d["code"] not in existing_codes:
-                db.session.add(TimeOffType(**d))
-                added += 1
+            if d["label"].strip().lower() not in existing_labels:
+                try:
+                    db.session.execute(db.text(
+                        "INSERT INTO time_off_types (code, label, color, is_paid, requires_approval, sort_order, is_active, is_default) "
+                        "VALUES (:code, :label, :color, :is_paid, :requires_approval, :sort_order, true, false)"
+                    ), d)
+                    added += 1
+                except Exception as ie:
+                    log.debug(f"Skip time-off type '{d['label']}': {ie}")
+                    db.session.rollback()
         if added:
             db.session.commit()
             log.info(f"Added {added} missing time-off types")
