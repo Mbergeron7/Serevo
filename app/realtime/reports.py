@@ -734,6 +734,25 @@ def efficiency_report(lobs, date_obj, user=None, sheet=None):
                 if str(seg.get("type", "")).lower().startswith("lunch"):
                     unpaid += float(seg.get("duration_mins") or 0) / 60
             paid_hrs = max(0.0, sched_hrs - unpaid) if unpaid else sched_hrs
+
+            # For intraday: cap paid hours at elapsed time since shift start
+            # so efficiency = productive / paid-so-far (not full-day paid).
+            if date_obj == now.date():
+                shift_start_str = s.get("start") or s.get("shift_start") or ""
+                try:
+                    sh, sm = shift_start_str[:5].split(":")
+                    shift_start_dt = datetime.datetime.combine(date_obj, datetime.time(int(sh), int(sm)))
+                    if now > shift_start_dt:
+                        elapsed = (now - shift_start_dt).total_seconds() / 3600
+                        # Subtract unpaid time proportionally if elapsed covers the full shift
+                        paid_elapsed = min(elapsed, sched_hrs) - (unpaid if elapsed >= sched_hrs else 0)
+                        paid_hrs = max(0.0, min(paid_hrs, paid_elapsed))
+                    else:
+                        # Shift hasn't started yet
+                        paid_hrs = 0.0
+                except (ValueError, IndexError):
+                    pass  # can't parse shift start, use full paid hours
+
             logged = prod = 0.0
             for e in by_emp.get(ext, []):
                 st = _parse_dt(e["start"]); en = _parse_dt(e["end"]) if e.get("end") else None
