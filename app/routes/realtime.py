@@ -1193,6 +1193,7 @@ def leaderboard():
             entries.append({
                 "employee": emp,
                 "employee_id": emp_id,
+                "lob": s.get("lob", ""),
                 "adherence_pct": adh_pct,
                 "points": points,
                 "badges": badges,

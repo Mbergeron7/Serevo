@@ -364,34 +364,64 @@
 </div>
 
 <!-- ═══════════ LEADERBOARD / GAMIFICATION ═══════════ -->
+<style>
+  .gm-filters { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+  .gm-filters select, .gm-filters input { font-size:.82rem; padding:5px 10px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); }
+  .gm-filters label { font-size:.78rem; font-weight:600; color:var(--text-muted); }
+  .gm-legend-toggle { background:none; border:1px solid var(--border); border-radius:6px; padding:5px 12px; font-size:.78rem; cursor:pointer; color:var(--text-muted); display:inline-flex; align-items:center; gap:4px; }
+  .gm-legend-toggle:hover { background:var(--bg); }
+  .gm-legend-dropdown { display:none; position:absolute; right:0; top:100%; z-index:50; background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:14px 18px; box-shadow:0 4px 16px rgba(0,0,0,.12); min-width:260px; }
+  .gm-legend-dropdown.show { display:block; }
+  .gm-top-row { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:14px; }
+  @media(max-width:700px) { .gm-top-row { grid-template-columns:1fr; } }
+  #tblLeaderboard { width:100%; }
+  #tblLeaderboard th, #tblLeaderboard td { white-space:nowrap; }
+  #tblLeaderboard td:nth-child(2) { white-space:normal; min-width:140px; }
+</style>
 <div id="view-gamify" class="view-panel">
   <div id="gamifyEmpty" class="empty"><strong>🏆 Leaderboard</strong><br>Ranks agents by adherence score with badges for top performers.<br><small style="color:var(--text-muted)">Requires agent status events. Select a date and click <strong>Load</strong>.</small></div>
   <div id="gamifyContent" style="display:none;">
     <div class="stats-row" id="gamifyStats"></div>
-    <div class="grid-2">
-      <div class="report-card">
-        <h3>Adherence Leaderboard <span class="hint" id="gamifyHint">today</span></h3>
-        <div class="wrap"><table class="data-table sortable" id="tblLeaderboard"><thead>
-          <tr><th>#</th><th>Employee</th><th>Adherence</th><th>Points</th><th>Badges</th></tr>
-        </thead><tbody></tbody></table></div>
-      </div>
-      <div class="report-card">
-        <h3>Badge Legend</h3>
-        <div style="padding:14px 18px;">
-          <div class="badge-legend">
-            <div class="badge-item"><span class="gm-badge gm-gold">🏆</span> <strong>Perfect</strong> — 100% adherence</div>
-            <div class="badge-item"><span class="gm-badge gm-silver">⭐</span> <strong>Star</strong> — 95%+ adherence</div>
-            <div class="badge-item"><span class="gm-badge gm-bronze">🎯</span> <strong>On Target</strong> — 90%+ adherence</div>
-            <div class="badge-item"><span class="gm-badge gm-streak">🔥</span> <strong>Streak</strong> — 3+ days at 95%+</div>
-            <div class="badge-item"><span class="gm-badge gm-early">⏰</span> <strong>Early Bird</strong> — Logged in before shift start</div>
-            <div class="badge-item"><span class="gm-badge gm-iron">🛡️</span> <strong>Ironclad</strong> — Zero OOA periods</div>
+
+    <!-- Top 3 performers -->
+    <div class="gm-top-row" id="topPerformers"></div>
+
+    <div class="report-card">
+      <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+        <h3 style="margin:0;">Adherence Leaderboard <span class="hint" id="gamifyHint">today</span></h3>
+        <div style="position:relative;">
+          <button class="gm-legend-toggle" onclick="this.nextElementSibling.classList.toggle('show')">🏅 Badge Legend ▾</button>
+          <div class="gm-legend-dropdown" id="gmLegendDrop">
+            <div class="badge-legend">
+              <div class="badge-item"><span class="gm-badge">🏆</span> <strong>Perfect</strong> — 100% adherence</div>
+              <div class="badge-item"><span class="gm-badge">⭐</span> <strong>Star</strong> — 95%+ adherence</div>
+              <div class="badge-item"><span class="gm-badge">🎯</span> <strong>On Target</strong> — 90%+ adherence</div>
+              <div class="badge-item"><span class="gm-badge">🔥</span> <strong>Streak</strong> — 3+ days at 95%+</div>
+              <div class="badge-item"><span class="gm-badge">⏰</span> <strong>Early Bird</strong> — Logged in before shift start</div>
+              <div class="badge-item"><span class="gm-badge">🛡️</span> <strong>Ironclad</strong> — Zero OOA periods</div>
+            </div>
           </div>
         </div>
       </div>
-    </div>
-    <div class="report-card">
-      <h3>Top Performers This Week</h3>
-      <div id="topPerformers" style="padding:14px 18px;"></div>
+      <div class="gm-filters">
+        <label>LOB:</label>
+        <select id="gmFilterLob" onchange="filterLeaderboard()">
+          <option value="">All</option>
+        </select>
+        <label>Adherence:</label>
+        <select id="gmFilterAdh" onchange="filterLeaderboard()">
+          <option value="">All</option>
+          <option value="90">90%+</option>
+          <option value="80">80%+</option>
+          <option value="below80">Below 80%</option>
+        </select>
+        <label>Search:</label>
+        <input type="text" id="gmFilterName" placeholder="Employee name…" oninput="filterLeaderboard()" style="width:160px;">
+      </div>
+      <table class="data-table sortable" id="tblLeaderboard"><thead>
+        <tr><th style="width:40px">#</th><th>Employee</th><th>LOB</th><th>Adherence</th><th style="width:60px">Pts</th><th>Badges</th></tr>
+      </thead><tbody></tbody></table>
+      <div id="gmFilterCount" style="font-size:.75rem; color:var(--text-muted); margin-top:6px;"></div>
     </div>
   </div>
 </div>
@@ -1800,21 +1830,19 @@ function renderGamify() {
 
     $('gamifyHint').textContent = date || 'today';
 
-    $('tblLeaderboard').querySelector('tbody').innerHTML = d.entries.map((e, i) => {
-      const rank = i + 1;
-      const rankCls = rank <= 3 ? ` gm-rank-${rank}` : '';
-      const rankEl = rank <= 3 ? `<span class="gm-rank${rankCls}">${rank}</span>` : rank;
-      const barColor = e.adherence_pct >= 90 ? '#10b981' : e.adherence_pct >= 80 ? '#f59e0b' : '#ef4444';
-      const barW = Math.min(100, e.adherence_pct);
-      return `<tr>
-        <td>${rankEl}</td>
-        <td>${esc(e.employee)}</td>
-        <td><span class="gm-adh-bar"><span style="width:${barW}%;background:${barColor}"></span></span>${e.adherence_pct}%</td>
-        <td class="gm-pts">${e.points}</td>
-        <td>${e.badges.join(' ') || '—'}</td>
-      </tr>`;
-    }).join('');
-    if(window.initSortable) initSortable($('tblLeaderboard'));
+    // Store entries globally for filtering
+    window._gmEntries = d.entries;
+
+    // Populate LOB filter from entries
+    const lobs = [...new Set(d.entries.map(e => e.lob || '').filter(Boolean))].sort();
+    const lobSel = $('gmFilterLob');
+    lobSel.innerHTML = '<option value="">All</option>' + lobs.map(l => `<option value="${esc(l)}">${esc(l)}</option>`).join('');
+
+    // Reset filters
+    $('gmFilterAdh').value = '';
+    $('gmFilterName').value = '';
+
+    renderLeaderboard(d.entries);
 
     // Top 3 performers cards
     const top3 = d.entries.slice(0, 3);
@@ -1829,6 +1857,51 @@ function renderGamify() {
       </div>`
     ).join('') : '<div class="empty">No data yet</div>';
   });
+}
+
+function renderLeaderboard(entries) {
+  $('tblLeaderboard').querySelector('tbody').innerHTML = entries.map((e, i) => {
+    const rank = i + 1;
+    const rankCls = rank <= 3 ? ` gm-rank-${rank}` : '';
+    const rankEl = rank <= 3 ? `<span class="gm-rank${rankCls}">${rank}</span>` : rank;
+    const barColor = e.adherence_pct >= 90 ? '#10b981' : e.adherence_pct >= 80 ? '#f59e0b' : '#ef4444';
+    const barW = Math.min(100, e.adherence_pct);
+    return `<tr>
+      <td>${rankEl}</td>
+      <td>${esc(e.employee)}</td>
+      <td style="font-size:.78rem;color:var(--text-muted)">${esc(e.lob || '')}</td>
+      <td><span class="gm-adh-bar"><span style="width:${barW}%;background:${barColor}"></span></span>${e.adherence_pct}%</td>
+      <td class="gm-pts">${e.points}</td>
+      <td>${e.badges.join(' ') || '—'}</td>
+    </tr>`;
+  }).join('');
+  $('gmFilterCount').textContent = `Showing ${entries.length} of ${(window._gmEntries||[]).length} agents`;
+  if(window.initSortable) initSortable($('tblLeaderboard'));
+}
+
+function filterLeaderboard() {
+  const all = window._gmEntries || [];
+  const lobF = $('gmFilterLob').value;
+  const adhF = $('gmFilterAdh').value;
+  const nameF = $('gmFilterName').value.trim().toLowerCase();
+  const filtered = all.filter(e => {
+    if (lobF && (e.lob || '') !== lobF) return false;
+    if (adhF === '90' && e.adherence_pct < 90) return false;
+    if (adhF === '80' && e.adherence_pct < 80) return false;
+    if (adhF === 'below80' && e.adherence_pct >= 80) return false;
+    if (nameF && !(e.employee||'').toLowerCase().includes(nameF)) return false;
+    return true;
+  });
+  renderLeaderboard(filtered);
+}
+
+// Close legend dropdown when clicking outside
+document.addEventListener('click', function(e) {
+  const drop = document.getElementById('gmLegendDrop');
+  if (drop && !e.target.closest('.gm-legend-toggle') && !e.target.closest('.gm-legend-dropdown')) {
+    drop.classList.remove('show');
+  }
+});
 }
 
 /* ══════════════════════════════════════════════════
