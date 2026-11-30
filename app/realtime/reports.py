@@ -613,7 +613,7 @@ def absenteeism_report(lobs, date_obj, user=None, sheet=None, late_grace_mins=2,
                 pto_type = (pto_entry.pto_type or "full").lower()
                 # Only VTO, vacation, unpaid, and appointment are excused.
                 # Sick, personal, bereavement, FMLA still count as absences.
-                _excused_codes = {"vto", "paid_vacation", "uto", "unpaid_time_off", "appointment"}
+                _excused_codes = {"vto", "paid_vacation", "uto", "unpaid_time_off"}
                 _pto_code = None
                 try:
                     from app.models import TimeOffType
