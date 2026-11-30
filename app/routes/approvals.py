@@ -5,12 +5,85 @@ import logging
 from datetime import datetime, timezone
 from flask import Blueprint, jsonify, request, render_template
 from app.auth import login_required, supervisor_required, get_current_user
+import datetime as _dt
 from app.models import (
     db, PTOEntry, ShiftBid, ShiftPost, ShiftSwapRequest, Employee,
+    Schedule, TimeOffType,
 )
 
 log = logging.getLogger(__name__)
 approvals_bp = Blueprint("approvals", __name__, url_prefix="/approvals")
+
+
+def _timeoff_status(entry):
+    """Map a PTOEntry to a schedule status string the schedule view understands."""
+    tot = TimeOffType.query.get(entry.time_off_type_id) if entry.time_off_type_id else None
+    if tot:
+        code = (tot.code or "").lower()
+        # Map known codes to schedule statuses
+        if code in ("vto",):
+            return "vto"
+        if code in ("sick",):
+            return "sick"
+        if code in ("personal",):
+            return "personal"
+        if code in ("bereavement",):
+            return "bereavement"
+        if code in ("appointment",):
+            return "appointment"
+    return "pto"  # default for vacation, fmla, unpaid, etc.
+
+
+def _create_timeoff_schedule_entries(entry):
+    """Create Schedule rows with status=pto/vto/sick/etc. for each day of approved time off.
+    Replaces any existing scheduled shift for that employee on those days."""
+    emp = Employee.query.get(entry.employee_id)
+    if not emp:
+        return
+    status = _timeoff_status(entry)
+    tot = TimeOffType.query.get(entry.time_off_type_id) if entry.time_off_type_id else None
+    label = tot.label if tot else "PTO"
+
+    d = entry.start_date
+    while d <= entry.end_date:
+        # Check if there's already a schedule entry for this day
+        existing = Schedule.query.filter_by(
+            employee_id=emp.id, schedule_date=d
+        ).first()
+        if existing:
+            # Update the existing entry to reflect time off
+            existing.status = status
+            existing.shift_type = label
+            existing.source = "timeoff"
+        else:
+            # Create a new entry
+            # Try to get the employee's planning unit for the schedule
+            pu_id = emp.planning_unit_id
+            sched = Schedule(
+                employee_id=emp.id,
+                planning_unit_id=pu_id,
+                schedule_date=d,
+                status=status,
+                shift_type=label,
+                hours=0,
+                source="timeoff",
+            )
+            db.session.add(sched)
+        d += _dt.timedelta(days=1)
+
+
+def _remove_timeoff_schedule_entries(entry):
+    """Remove schedule entries that were created when this PTO was approved."""
+    d = entry.start_date
+    while d <= entry.end_date:
+        sched = Schedule.query.filter_by(
+            employee_id=entry.employee_id,
+            schedule_date=d,
+            source="timeoff",
+        ).first()
+        if sched:
+            db.session.delete(sched)
+        d += _dt.timedelta(days=1)
 
 
 def _require_manager():
@@ -122,6 +195,13 @@ def decide_pto():
         entry.approval_status = decision
         entry.reviewed_by = user["id"]
         entry.reviewed_at = datetime.now(timezone.utc)
+
+        # Create or remove schedule entries to reflect approved time off
+        if decision == "approved":
+            _create_timeoff_schedule_entries(entry)
+        elif decision == "denied":
+            _remove_timeoff_schedule_entries(entry)
+
         db.session.commit()
         # Notify the employee
         _notify_employee(entry.employee_id, "pto", decision, entry)
