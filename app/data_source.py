@@ -276,7 +276,7 @@ class PostgresSource:
     @staticmethod
     def _rollback():
         try:
-            from app import db
+            from app.models import db
             db.session.rollback()
         except Exception:
             pass

@@ -69,7 +69,7 @@ def _rollback_on_error(exc):
     preventing PendingRollbackError from poisoning subsequent requests."""
     if exc is not None:
         try:
-            from app import db
+            from app.models import db
             db.session.rollback()
         except Exception:
             pass
@@ -617,7 +617,7 @@ def api_bundle():
         })
     except Exception as e:
         try:
-            from app import db
+            from app.models import db
             db.session.rollback()
         except Exception:
             pass
@@ -1632,7 +1632,7 @@ def _run_report(fn):
         return jsonify(result)
     except Exception as e:
         try:
-            from app import db
+            from app.models import db
             db.session.rollback()
         except Exception:
             pass

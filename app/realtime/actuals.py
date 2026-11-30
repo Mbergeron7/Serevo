@@ -164,7 +164,7 @@ def _db_interval_actuals(lob, date_obj):
         return result
     except Exception as e:
         try:
-            from app import db as _db
+            from app.models import db as _db
             _db.session.rollback()
         except Exception:
             pass
@@ -256,7 +256,7 @@ def _db_agent_events(date_obj):
         return [r.to_dict() for r in rows]
     except Exception as e:
         try:
-            from app import db as _db
+            from app.models import db as _db
             _db.session.rollback()
         except Exception:
             pass
