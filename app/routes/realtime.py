@@ -892,60 +892,120 @@ def _build_demo_actuals(scheduled, shift_start, shift_end, date_obj, emp_name):
     return actual
 
 
-def _build_db_actuals(employee_id, date_obj, shift_start, shift_end):
-    """Load actual status events from AgentStatusEvent model.
+def _status_to_type(status):
+    """Map an ACD/CP status string to a timeline segment type."""
+    s = (status or "").strip().lower()
+    if s in ("available", "on call", "talking", "on-call", "oncall",
+             "ready", "inbound", "outbound", "interacting", "idle"):
+        return "on-call"
+    if s in ("break",):
+        return "break"
+    if s in ("lunch", "meal"):
+        return "lunch"
+    return "aux"
 
-    employee_id can be the alphanumeric Employee.employee_id string
-    (from Schedule.to_dict) or the integer Employee.id DB primary key.
-    AgentStatusEvent.employee_id is the integer FK, so we resolve if needed.
+
+def _build_db_actuals(employee_id, date_obj, shift_start, shift_end):
+    """Load actual status events for an employee on a date.
+
+    Tries the AgentStatusEvent DB table first, then falls back to the
+    live Google Sheet data (the same source the Agent Status tab uses).
+
+    employee_id: the alphanumeric Employee.employee_id string from
+    Schedule.to_dict (e.g. "EMP001").
     """
     if not employee_id:
         return []
+
+    # ── Try DB first ──
     try:
         from app.models import db, AgentStatusEvent, Employee
 
         # Resolve alphanumeric employee_id to integer DB id
-        db_emp_id = employee_id
-        if not isinstance(employee_id, int):
-            try:
-                db_emp_id = int(employee_id)
-            except (ValueError, TypeError):
-                # It's a string like "EMP001" — look up the DB id
-                emp = Employee.query.filter_by(employee_id=str(employee_id)).first()
-                db_emp_id = emp.id if emp else None
-        if not db_emp_id:
+        emp = Employee.query.filter_by(employee_id=str(employee_id)).first()
+        db_emp_id = emp.id if emp else None
+
+        if db_emp_id:
+            start_dt = datetime.datetime.combine(date_obj, datetime.time(
+                *map(int, shift_start.split(":"))))
+            end_dt = datetime.datetime.combine(date_obj, datetime.time(
+                *map(int, shift_end.split(":"))))
+            events = (AgentStatusEvent.query
+                      .filter_by(employee_id=db_emp_id)
+                      .filter(AgentStatusEvent.start_ts >= start_dt,
+                              AgentStatusEvent.start_ts < end_dt)
+                      .order_by(AgentStatusEvent.start_ts)
+                      .all())
+            if events:
+                result = []
+                for ev in events:
+                    s = to_local(ev.start_ts).strftime("%H:%M")
+                    e = to_local(ev.end_ts).strftime("%H:%M") if ev.end_ts else to_local(datetime.datetime.now(datetime.timezone.utc)).strftime("%H:%M")
+                    result.append({"type": _status_to_type(ev.status), "start": s, "end": e})
+                return result
+    except Exception:
+        log.debug("DB actuals lookup failed, trying sheet", exc_info=True)
+
+    # ── Fall back to Google Sheet agent status data ──
+    try:
+        from app.models import Employee
+        emp = Employee.query.filter_by(employee_id=str(employee_id)).first() if not locals().get("emp") else emp
+        if not emp:
             return []
 
-        start_dt = datetime.datetime.combine(date_obj, datetime.time(
-            *map(int, shift_start.split(":"))))
-        end_dt = datetime.datetime.combine(date_obj, datetime.time(
-            *map(int, shift_end.split(":"))))
-        events = (AgentStatusEvent.query
-                  .filter_by(employee_id=db_emp_id)
-                  .filter(AgentStatusEvent.start_ts >= start_dt,
-                          AgentStatusEvent.start_ts < end_dt)
-                  .order_by(AgentStatusEvent.start_ts)
-                  .all())
+        # Build set of IDs this employee might appear as in the sheet
+        lookup_ids = set()
+        if emp.external_id_1:
+            lookup_ids.add(emp.external_id_1.strip())
+        if getattr(emp, "external_id_2", None):
+            lookup_ids.add(emp.external_id_2.strip())
+        if emp.employee_id:
+            lookup_ids.add(str(emp.employee_id).strip())
+        if not lookup_ids:
+            return []
+
+        rows = _read_agent_status_sheet()
+        if not rows:
+            return []
+
+        tz = get_app_timezone()
+        now_local = datetime.datetime.now(tz).replace(tzinfo=None)
+        today_str = date_obj.strftime("%Y-%m-%d")
+
+        # Collect this employee's events for today
+        events = []
+        for r in rows:
+            uid = str(r.get("user_id", "") or "").strip()
+            if uid not in lookup_ids:
+                continue
+            st = str(r.get("start_time", "") or "").strip()
+            dt = _parse_datetime_str(st)
+            if not dt:
+                continue
+            dt_local = dt + datetime.timedelta(hours=_cp_tz_offset_hours())
+            if dt_local.strftime("%Y-%m-%d") != today_str:
+                continue
+            sid = str(r.get("c_activity_sid", "") or "").strip()
+            status = _get_status_map().get(sid, "Unknown")
+            events.append({"dt": dt_local, "status": status})
+
+        if not events:
+            return []
+
+        events.sort(key=lambda x: x["dt"])
+
+        # Convert to timeline segments with start/end
         result = []
-        for ev in events:
-            s = to_local(ev.start_ts).strftime("%H:%M")
-            e = to_local(ev.end_ts).strftime("%H:%M") if ev.end_ts else to_local(datetime.datetime.now(datetime.timezone.utc)).strftime("%H:%M")
-            status = (ev.status or "").lower()
-            # Map ACD statuses to timeline types
-            if status in ("available", "on call", "talking", "on-call"):
-                typ = "on-call"
-            elif status in ("break",):
-                typ = "break"
-            elif status in ("lunch",):
-                typ = "lunch"
-            elif status in ("aux", "not ready", "after call work", "wrap"):
-                typ = "aux"
+        for i, ev in enumerate(events):
+            s = ev["dt"].strftime("%H:%M")
+            if i + 1 < len(events):
+                e = events[i + 1]["dt"].strftime("%H:%M")
             else:
-                typ = "aux"
-            result.append({"type": typ, "start": s, "end": e})
+                e = now_local.strftime("%H:%M")
+            result.append({"type": _status_to_type(ev["status"]), "start": s, "end": e})
         return result
     except Exception:
-        log.warning("Failed to parse status intervals", exc_info=True)
+        log.warning("Failed to build actuals from sheet", exc_info=True)
         return []
 
 
