@@ -240,6 +240,7 @@
         <li><strong>Contract</strong> — filter by contract type (e.g., Full-Time, Part-Time)</li>
       </ul>
       <p>Click any column header to sort ascending/descending. Choose how many employees to show per page (25, 50, 100, or All) using the page-size selector, and use Previous/Next buttons to navigate.</p>
+      <p><strong>Filter Persistence:</strong> When you click on an employee's profile and then return to the roster, your filters are preserved — LOB selections, status, team lead, search text, sort order, and page number all carry over. The "Back to Roster" link on profile and sub-pages restores your previous filter state.</p>
 
       <h3>Adding an Employee</h3>
       <ol style="margin:6px 0 12px 20px;font-size:.88rem;line-height:1.7;">
@@ -818,6 +819,7 @@
 
       <h3>Absenteeism</h3>
       <p>Tracks unplanned absences and their impact on staffing for the selected date. Shows absence, late, and early leave breakdowns by LOB, plus detail tables for each category.</p>
+      <p><strong>Excused Absences:</strong> Approved VTO, paid vacation, and unpaid time off are excused — agents with these approved time-off types are excluded from the absence, early leave, and late lists. All other time-off types (sick, personal, appointment, bereavement, FMLA) count as absences for reporting purposes.</p>
 
       <h4>Attendance Coding</h4>
       <p>At the bottom of the Absenteeism tab is the <strong>Coded Attendance Events</strong> section where you can permanently record attendance issues:</p>
@@ -857,7 +859,12 @@
       <p>Suggestions are refreshed in real-time as conditions change throughout the day. Use these as starting points — the final decision is always with the WFM analyst.</p>
 
       <h3>Leaderboard</h3>
-      <p>Ranks agents by key performance metrics for the selected date — calls handled, AHT, quality scores, and adherence. Use it for gamification, coaching conversations, or to identify top performers and those needing support.</p>
+      <p>Ranks agents by key performance metrics for the selected date. The full-width table shows each agent's LOB, adherence percentage, calls handled, AHT, and performance badges. Use it for gamification, coaching conversations, or to identify top performers and those needing support.</p>
+      <ul style="margin:6px 0 12px 20px;font-size:.88rem;line-height:1.7;">
+        <li><strong>Filters</strong> — filter by LOB, minimum adherence threshold, or search by agent name.</li>
+        <li><strong>Badge Legend</strong> — a collapsible dropdown explains what each performance badge means (e.g., Adherence Star, Speed Demon, Quality Champion).</li>
+        <li><strong>LOB Column</strong> — shows which LOB each agent is assigned to, making cross-LOB comparisons easy.</li>
+      </ul>
 
       <h3>🟢 Live Agents</h3>
       <p>A real-time view of every agent currently on shift, grouped by LOB. Each agent shows:</p>
@@ -1276,7 +1283,7 @@
   <!-- ============================================================ -->
   <!-- SETTINGS -->
   <!-- ============================================================ -->
-  <div class="help-section" id="settings" data-keywords="settings configuration branding users skills contracts day models api google sheets oauth activities lobs schedule rules general customization brand color tagline accent code label productive paid default offset duration flexibility window external id multi-activity parent child category status lob line of business contract type full time part time daily hours weekly hours monthly hours workdays calculation flexible fixed target min max work time scheduling parameters auto-scheduler rest hours consecutive days night shift overtime threshold holiday weekend saturday sunday rotation shift sequence planning calendar selections">
+  <div class="help-section" id="settings" data-keywords="settings configuration branding users skills contracts day models api google sheets oauth activities lobs schedule rules general customization brand color tagline accent code label productive paid default offset duration flexibility window external id multi-activity parent child category status lob line of business contract type full time part time daily hours weekly hours monthly hours workdays calculation flexible fixed target min max work time scheduling parameters auto-scheduler rest hours consecutive days night shift overtime threshold holiday weekend saturday sunday rotation shift sequence planning calendar selections archive archived restore decommission">
     <div class="help-header" onclick="toggleSection(this)">
       <h2>Settings</h2><span class="help-chevron">▸</span>
     </div>
@@ -1460,6 +1467,16 @@
         <li><strong>Service Level Time</strong> — the target answer time in seconds</li>
         <li><strong>Average Handle Time (AHT)</strong> — the expected average duration of each contact in seconds</li>
         <li><strong>Shrinkage</strong> — the percentage of scheduled time that agents are unavailable due to breaks, meetings, training, absenteeism, etc. (e.g., 30%). This factor increases the required headcount to compensate.</li>
+      </ul>
+
+      <h4 style="font-size:.88rem;margin:12px 0 4px;color:var(--text-primary);">Archiving &amp; Restoring LOBs</h4>
+      <p>When an LOB is being decommissioned or is no longer active, you can <strong>archive</strong> it instead of deleting it. Archiving preserves all historical data — forecasts, schedules, call volume, and reporting — while hiding the LOB from active views.</p>
+      <ul style="margin:6px 0 12px 20px;font-size:.88rem;line-height:1.7;">
+        <li><strong>Archive</strong> — click the amber <strong>Archive</strong> button on any active LOB. The LOB is hidden from all dropdowns across the platform (forecasting, scheduling, real-time, reports, roster).</li>
+        <li><strong>Show Archived</strong> — check the "Show Archived" checkbox at the top of the LOBs page to reveal archived LOBs. They appear dimmed with an "Archived" badge.</li>
+        <li><strong>Restore</strong> — click the green <strong>Restore</strong> button on an archived LOB to bring it back. It immediately reappears in all dropdowns and sections.</li>
+        <li><strong>Include Archived in Analysis</strong> — the LOB pickers on the Forecasting, Real-Time, and Scheduling pages include a "Show Archived" toggle, allowing you to include archived LOBs when reviewing historical data.</li>
+        <li><strong>Permanent Delete</strong> — only available on already-archived LOBs. This permanently removes the LOB and all its associated data. Use with caution.</li>
       </ul>
 
       <!-- LOB Mappings -->
@@ -1963,11 +1980,14 @@
       <ol style="margin:6px 0 12px 20px;font-size:.88rem;line-height:1.7;">
         <li>Click <strong>+ Request Time Off</strong>.</li>
         <li>Select the date(s) you're requesting off.</li>
-        <li>Choose the type of time off (vacation, personal, sick, etc.).</li>
+        <li>Choose the type: <strong>VTO</strong> (Voluntary Time Off), <strong>Paid Vacation</strong>, <strong>Unpaid Time Off</strong>, <strong>Appointment</strong>, <strong>Sick</strong>, or <strong>Personal</strong>.</li>
+        <li>For partial days (e.g., an appointment), check <strong>Partial Day</strong> and set the start/end time of the absence.</li>
         <li>Add an optional note.</li>
         <li>Click <strong>Submit</strong>.</li>
       </ol>
-      <p>Your request goes to your supervisor/admin for approval. You can track the status (pending, approved, denied) on this same page. You'll receive a notification when a decision is made.</p>
+      <p>Your request goes to WFM/admin for approval. You can track the status (pending, approved, denied) on this same page. You'll receive a notification when a decision is made.</p>
+      <p><strong>Schedule Impact:</strong> When a time-off request is approved, it automatically creates a corresponding entry on the schedule for that day, so your time off is visible to everyone on the scheduling page. If the request is later denied, the schedule entry is removed.</p>
+      <p><strong>Absenteeism:</strong> Only VTO, paid vacation, and unpaid time off are excused absences — they will not count against your attendance. Sick, personal, appointment, bereavement, and FMLA absences are tracked in the absenteeism reports.</p>
 
       <h3>Shift Bidding (Agent View)</h3>
       <p>The <strong>Shift Bidding</strong> tab in your portal shows open bidding windows with the LOB, date range, and time remaining.</p>

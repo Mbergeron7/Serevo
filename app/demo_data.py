@@ -1138,12 +1138,14 @@ def get_demo_settings_data():
     ]
 
     time_off_types = [
-        {"id":1,"code":"vacation","label":"Vacation","color":"#3b82f6","is_paid":True,"requires_approval":True,"max_days_per_year":15,"min_notice_days":14,"is_default":True,"is_active":True,"sort_order":0},
-        {"id":2,"code":"sick","label":"Sick Leave","color":"#ef4444","is_paid":True,"requires_approval":False,"max_days_per_year":10,"min_notice_days":0,"is_default":True,"is_active":True,"sort_order":1},
-        {"id":3,"code":"personal","label":"Personal Day","color":"#8b5cf6","is_paid":True,"requires_approval":True,"max_days_per_year":3,"min_notice_days":7,"is_default":False,"is_active":True,"sort_order":2},
-        {"id":4,"code":"bereavement","label":"Bereavement","color":"#6b7280","is_paid":True,"requires_approval":False,"max_days_per_year":5,"min_notice_days":0,"is_default":False,"is_active":True,"sort_order":3},
-        {"id":5,"code":"unpaid","label":"Unpaid Leave","color":"#f97316","is_paid":False,"requires_approval":True,"max_days_per_year":None,"min_notice_days":7,"is_default":False,"is_active":True,"sort_order":4},
-        {"id":6,"code":"fmla","label":"FMLA","color":"#14b8a6","is_paid":False,"requires_approval":True,"max_days_per_year":None,"min_notice_days":30,"is_default":False,"is_active":True,"sort_order":5},
+        {"id":1,"code":"vto","label":"VTO","color":"#10b981","is_paid":False,"requires_approval":True,"max_days_per_year":None,"min_notice_days":0,"is_default":False,"is_active":True,"sort_order":0},
+        {"id":2,"code":"vacation","label":"Paid Vacation","color":"#3b82f6","is_paid":True,"requires_approval":True,"max_days_per_year":15,"min_notice_days":14,"is_default":True,"is_active":True,"sort_order":1},
+        {"id":3,"code":"unpaid","label":"Unpaid Time Off","color":"#f97316","is_paid":False,"requires_approval":True,"max_days_per_year":None,"min_notice_days":7,"is_default":False,"is_active":True,"sort_order":2},
+        {"id":4,"code":"appointment","label":"Appointment","color":"#6366f1","is_paid":False,"requires_approval":True,"max_days_per_year":None,"min_notice_days":1,"is_default":False,"is_active":True,"sort_order":3},
+        {"id":5,"code":"sick","label":"Sick","color":"#ef4444","is_paid":True,"requires_approval":False,"max_days_per_year":10,"min_notice_days":0,"is_default":False,"is_active":True,"sort_order":4},
+        {"id":6,"code":"personal","label":"Personal","color":"#8b5cf6","is_paid":True,"requires_approval":True,"max_days_per_year":3,"min_notice_days":7,"is_default":False,"is_active":True,"sort_order":5},
+        {"id":7,"code":"bereavement","label":"Bereavement","color":"#6b7280","is_paid":True,"requires_approval":False,"max_days_per_year":5,"min_notice_days":0,"is_default":False,"is_active":True,"sort_order":6},
+        {"id":8,"code":"fmla","label":"FMLA","color":"#14b8a6","is_paid":False,"requires_approval":True,"max_days_per_year":None,"min_notice_days":30,"is_default":False,"is_active":True,"sort_order":7},
     ]
 
     ot_rules = [
@@ -2229,9 +2231,11 @@ def get_demo_approvals_pto(status="pending"):
     """Return demo PTO approval entries."""
     today = datetime.date.today()
     entries = [
-        {"id": 1, "employee": "Alex Morgan", "employee_id": 1, "start_date": (today + datetime.timedelta(days=5)).isoformat(), "end_date": (today + datetime.timedelta(days=5)).isoformat(), "pto_type": "vacation", "time_off_type": "Vacation", "note": "Family event", "status": "pending"},
-        {"id": 2, "employee": "Casey Chen", "employee_id": 3, "start_date": (today + datetime.timedelta(days=10)).isoformat(), "end_date": (today + datetime.timedelta(days=12)).isoformat(), "pto_type": "personal", "time_off_type": "Personal Day", "note": "Moving", "status": "pending"},
-        {"id": 3, "employee": "Jordan Rivera", "employee_id": 2, "start_date": (today - datetime.timedelta(days=5)).isoformat(), "end_date": (today - datetime.timedelta(days=5)).isoformat(), "pto_type": "sick", "time_off_type": "Sick Leave", "note": "", "status": "approved"},
+        {"id": 1, "employee": "Alex Morgan", "employee_id": 1, "start_date": (today + datetime.timedelta(days=5)).isoformat(), "end_date": (today + datetime.timedelta(days=5)).isoformat(), "pto_type": "full", "time_off_type": "Paid Vacation", "note": "Family event", "status": "pending"},
+        {"id": 2, "employee": "Casey Chen", "employee_id": 3, "start_date": (today + datetime.timedelta(days=10)).isoformat(), "end_date": (today + datetime.timedelta(days=12)).isoformat(), "pto_type": "full", "time_off_type": "Personal", "note": "Moving", "status": "pending"},
+        {"id": 3, "employee": "Jordan Rivera", "employee_id": 2, "start_date": (today - datetime.timedelta(days=5)).isoformat(), "end_date": (today - datetime.timedelta(days=5)).isoformat(), "pto_type": "full", "time_off_type": "Sick", "note": "", "status": "approved"},
+        {"id": 4, "employee": "Drew Campbell", "employee_id": 8, "start_date": (today + datetime.timedelta(days=2)).isoformat(), "end_date": (today + datetime.timedelta(days=2)).isoformat(), "pto_type": "partial", "time_off_type": "Appointment", "note": "Dentist 2pm-4pm", "status": "pending"},
+        {"id": 5, "employee": "Sam Patel", "employee_id": 5, "start_date": (today + datetime.timedelta(days=1)).isoformat(), "end_date": (today + datetime.timedelta(days=1)).isoformat(), "pto_type": "full", "time_off_type": "VTO", "note": "", "status": "approved"},
     ]
     if status != "all":
         entries = [e for e in entries if e["status"] == status]

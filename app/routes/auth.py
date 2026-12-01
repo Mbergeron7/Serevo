@@ -42,9 +42,46 @@ def _ensure_demo_accounts():
         log.warning("Could not seed demo accounts: %s", e)
 
 
+def _demo_auto_login():
+    """If DEMO_MODE is on, auto-log in as the demo admin and redirect.
+    Returns a redirect response, or None if not in demo mode."""
+    if not cfg.is_demo:
+        return None
+    _ensure_demo_accounts()
+    try:
+        from app.models import User
+        demo_user = User.query.filter_by(email="admin@demo.serevo.app").first()
+        if demo_user:
+            session.clear()
+            session["user_id"] = demo_user.id
+            session.permanent = True
+            log.info("Demo auto-login: user_id=%s", demo_user.id)
+            return redirect(request.args.get("next") or url_for("dashboard.index"))
+    except Exception as e:
+        log.warning("Demo auto-login failed: %s", e)
+    return None
+
+
+@auth_bp.route("/demo")
+def demo_entry():
+    """Direct entry point for demo — auto-logs in without credentials."""
+    _ensure_demo_accounts()
+    result = _demo_auto_login()
+    if result:
+        return result
+    return redirect(url_for("auth.login"))
+
+
 @auth_bp.route("/login", methods=["GET", "POST"])
 def login():
     _ensure_demo_accounts()
+
+    # In demo mode, auto-login on GET — no password needed
+    if request.method == "GET":
+        result = _demo_auto_login()
+        if result:
+            return result
+
     error = None
 
     if request.method == "POST":
