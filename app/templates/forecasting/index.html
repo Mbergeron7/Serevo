@@ -471,7 +471,7 @@
     <div class="detail" id="totalForecastedDetail"></div>
   </div>
   <div class="scard">
-    <div class="label">OTF (Offer to Forecast)</div>
+    <div class="label">OTF (Over the Forecast)</div>
     <div class="value" id="otfCard">—</div>
     <div class="detail" id="otfDetail"></div>
   </div>
@@ -1214,8 +1214,8 @@ function updateSummaryCards() {
     if (fcCount && otfFc > 0 && histCount > 0) {
       const otf = (totalHist / otfFc) * 100;
       document.getElementById('otfCard').textContent = otf.toFixed(1) + '%';
-      const diff = otfFc - totalHist;
-      document.getElementById('otfDetail').textContent = diff >= 0 ? `+${Math.round(diff).toLocaleString()} over` : `${Math.round(Math.abs(diff)).toLocaleString()} under`;
+      const diff = totalHist - otfFc;  // actual minus forecast: positive = over, negative = under
+      document.getElementById('otfDetail').textContent = diff >= 0 ? `+${Math.round(diff).toLocaleString()} over forecast` : `${Math.round(Math.abs(diff)).toLocaleString()} under forecast`;
     } else {
       document.getElementById('otfCard').textContent = '—';
       document.getElementById('otfDetail').textContent = '';
@@ -1249,8 +1249,8 @@ function updateSummaryCards() {
     if (fcDays && totalFc > 0) {
       const otf = (totalOff / totalFc) * 100;
       document.getElementById('otfCard').textContent = otf.toFixed(1) + '%';
-      const diff = totalFc - totalOff;
-      document.getElementById('otfDetail').textContent = diff >= 0 ? `+${Math.round(diff).toLocaleString()} over` : `${Math.round(Math.abs(diff)).toLocaleString()} under`;
+      const diff = totalOff - totalFc;  // actual minus forecast: positive = over, negative = under
+      document.getElementById('otfDetail').textContent = diff >= 0 ? `+${Math.round(diff).toLocaleString()} over forecast` : `${Math.round(Math.abs(diff)).toLocaleString()} under forecast`;
     } else {
       document.getElementById('otfCard').textContent = '—';
       document.getElementById('otfDetail').textContent = '';
