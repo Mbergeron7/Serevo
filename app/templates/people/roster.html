@@ -547,11 +547,13 @@ let pageSize = 50;
 function syncStateToURL() {
   const params = new URLSearchParams();
   const name = document.getElementById('filterName').value;
-  const lob = MSPicker.selected('filterLOB').join(',');
+  const lobSel = MSPicker.selected('filterLOB');
+  const lobTotal = document.querySelectorAll('#filterLOB .ms-items input[type=checkbox]').length;
   const status = document.getElementById('filterStatus').value;
   const tl = document.getElementById('filterTL') ? document.getElementById('filterTL').value : '';
   if (name) params.set('name', name);
-  if (lob) params.set('lob', lob);
+  // Only save LOB param when a subset is selected — omitting means "all"
+  if (lobSel.length > 0 && lobSel.length < lobTotal) params.set('lob', lobSel.join(','));
   if (status) params.set('status', status);
   if (tl) params.set('tl', tl);
   if (currentPage > 1) params.set('page', currentPage);
