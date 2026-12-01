@@ -143,9 +143,18 @@ def index():
             log.warning("Failed to load segment codes", exc_info=True)
             segment_codes = []
 
+    archived_lobs = []
+    if not (user and user.get("is_demo")):
+        try:
+            from app.models import PlanningUnit
+            archived_lobs = PlanningUnit.get_archived_lob_names()
+        except Exception:
+            pass
+
     return render_template("scheduling/index.html",
         user=user,
         lobs=lobs,
+        archived_lobs=archived_lobs,
         selections=selections,
         skills=skills,
         shift_sequences=shift_sequences,

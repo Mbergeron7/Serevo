@@ -228,6 +228,16 @@
         <div class="ms-items">
           {% for lob in lobs %}<label><input type="checkbox" value="{{ lob }}" checked> {{ lob }}</label>{% endfor %}
         </div>
+        {% if archived_lobs %}
+        <div style="border-top:1px solid var(--border);margin-top:4px;padding-top:4px;">
+          <label style="font-size:.75rem;color:var(--text-muted);cursor:pointer;display:flex;align-items:center;gap:4px;padding:2px 6px;">
+            <input type="checkbox" id="showArchivedRT" onchange="document.getElementById('archivedLobsRT').style.display=this.checked?'':'none'"> Archived ({{ archived_lobs|length }})
+          </label>
+          <div id="archivedLobsRT" style="display:none;">
+            {% for lob in archived_lobs %}<label style="opacity:.6;"><input type="checkbox" value="{{ lob }}"> {{ lob }} <span style="font-size:.65rem;color:#f59e0b;">(arch)</span></label>{% endfor %}
+          </div>
+        </div>
+        {% endif %}
       </div>
     </div>
   </div>

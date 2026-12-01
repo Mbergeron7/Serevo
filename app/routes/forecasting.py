@@ -58,6 +58,7 @@ def index():
         from app.models import PlanningUnit
         units = PlanningUnit.get_all_active()
         all_lobs = sorted([pu.name for pu in units])
+        archived_lobs = PlanningUnit.get_archived_lob_names()
         lob_activities = {}
         for pu in units:
             acts = []
@@ -69,6 +70,7 @@ def index():
 
     return render_template("forecasting/index.html",
         user=user, year=year, years=years, all_lobs=all_lobs,
+        archived_lobs=archived_lobs if not (user and user.get("is_demo")) else [],
         lob_activities=lob_activities)
 
 

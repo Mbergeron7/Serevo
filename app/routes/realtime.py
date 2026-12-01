@@ -551,7 +551,15 @@ def index():
                           for s in org_scope(Selection.query, Selection).filter_by(is_active=True).order_by(Selection.name).all()]
         except Exception:
             pass
+    archived_lobs = []
+    if not (user and user.get("is_demo")):
+        try:
+            from app.models import PlanningUnit
+            archived_lobs = PlanningUnit.get_archived_lob_names()
+        except Exception:
+            pass
     return render_template("realtime/index.html", user=user, lobs=lobs,
+                           archived_lobs=archived_lobs,
                            today=local_today.isoformat(), selections=selections)
 
 

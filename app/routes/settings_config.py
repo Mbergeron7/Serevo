@@ -240,6 +240,41 @@ def planning_units_delete():
         return jsonify(success=False, error=str(e))
 
 
+@settings_bp.route("/planning-units/archive", methods=["POST"])
+@admin_required
+def planning_units_archive():
+    """Toggle archive (is_active) on a planning unit. All historical data is preserved."""
+    dg = _demo_guard()
+    if dg:
+        return dg
+    from app.models import PlanningUnit, db
+    d = request.json or {}
+    try:
+        pu_id = int(d["id"])
+        item = PlanningUnit.query.get(pu_id)
+        if not item:
+            return jsonify(success=False, error="LOB not found")
+        # Toggle: if currently active → archive; if archived → restore
+        action = d.get("action", "toggle")
+        if action == "archive":
+            item.is_active = False
+        elif action == "restore":
+            item.is_active = True
+        else:
+            item.is_active = not item.is_active
+        db.session.commit()
+        try:
+            from app.audit import audit_log
+            status = "restored" if item.is_active else "archived"
+            audit_log("archive", "planning_unit", item.id, f"LOB '{item.name}' {status}")
+        except Exception:
+            pass
+        return jsonify(success=True, is_active=item.is_active)
+    except Exception as e:
+        db.session.rollback()
+        return jsonify(success=False, error=str(e))
+
+
 # ═══════════════════════════════════════════════════════════════
 # SKILLS
 # ═══════════════════════════════════════════════════════════════

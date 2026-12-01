@@ -267,14 +267,17 @@ class PlanningUnit(db.Model):
 
     # ── Canonical LOB helpers (single source of truth) ──────────
     @classmethod
-    def get_all_active(cls, include_children=True, org_id=None):
-        """Return all active PlanningUnits, optionally excluding children.
+    def get_all_active(cls, include_children=True, org_id=None, include_archived=False):
+        """Return PlanningUnits, optionally excluding children or including archived.
 
         This is the ONE canonical source for every LOB dropdown in the app.
         When org_id is provided, filters to that organization's LOBs only.
         When org_id is None, attempts to read the active org from the session.
         """
-        q = cls.query.filter_by(is_active=True)
+        if include_archived:
+            q = cls.query
+        else:
+            q = cls.query.filter_by(is_active=True)
         # Resolve org filter — use same logic as other org_scope functions
         if org_id is None:
             org_id = _get_active_org_id()
@@ -285,9 +288,19 @@ class PlanningUnit(db.Model):
         return q.order_by(cls.name).all()
 
     @classmethod
-    def get_available_lob_names(cls, include_children=True):
-        """Return a sorted list of active LOB name strings."""
-        return [u.name for u in cls.get_all_active(include_children=include_children)]
+    def get_available_lob_names(cls, include_children=True, include_archived=False):
+        """Return a sorted list of LOB name strings."""
+        return [u.name for u in cls.get_all_active(
+            include_children=include_children, include_archived=include_archived)]
+
+    @classmethod
+    def get_archived_lob_names(cls):
+        """Return names of archived LOBs only."""
+        org_id = _get_active_org_id()
+        q = cls.query.filter_by(is_active=False)
+        if org_id:
+            q = q.filter(db.or_(cls.organization_id == org_id, cls.organization_id.is_(None)))
+        return sorted([u.name for u in q.all()])
 
     def __repr__(self):
         return f"<PlanningUnit {self.name}>"

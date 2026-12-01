@@ -22,9 +22,14 @@
   <p style="color:var(--text-muted);margin:0.25rem 0 0;">Manage LOBs and workload groups — configure business hours, assign activities, and set scheduling parameters.</p>
 </div>
 
-<div style="margin-bottom:1rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;">
+<div style="margin-bottom:1rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
   <a href="/settings/" style="color:var(--accent);text-decoration:none;font-size:.9rem;">← Back to Settings</a>
-  <button class="btn btn-primary" onclick="openModal()">+ Add LOB</button>
+  <div style="display:flex;align-items:center;gap:12px;">
+    <label style="display:flex;align-items:center;gap:6px;font-size:.85rem;cursor:pointer;user-select:none;">
+      <input type="checkbox" id="showArchived" onchange="render()"> Show Archived
+    </label>
+    <button class="btn btn-primary" onclick="openModal()">+ Add LOB</button>
+  </div>
 </div>
 
 <div style="overflow-x:auto"><table class="data-table" id="main-table">
@@ -197,13 +202,15 @@ function switchTab(name) {
 /* ── Table render — show parent/child hierarchy ── */
 function render() {
   tbody.innerHTML = '';
+  const showArchived = document.getElementById('showArchived').checked;
+  const visible = DATA.filter(r => showArchived || r.is_active !== false);
   // Build children map
   const childrenMap = {};
-  DATA.forEach(r => { if (r.parent_id) { (childrenMap[r.parent_id] = childrenMap[r.parent_id] || []).push(r); } });
+  visible.forEach(r => { if (r.parent_id) { (childrenMap[r.parent_id] = childrenMap[r.parent_id] || []).push(r); } });
   const rendered = new Set();
 
   // First pass: render multi-activity parents with their children
-  DATA.forEach(r => {
+  visible.forEach(r => {
     if (r.is_multi_activity && !rendered.has(r.id)) {
       rendered.add(r.id);
       appendPuRow(r, false, true);
@@ -211,21 +218,32 @@ function render() {
     }
   });
   // Second pass: everything else
-  DATA.forEach(r => { if (!rendered.has(r.id)) { rendered.add(r.id); appendPuRow(r, false, false); } });
+  visible.forEach(r => { if (!rendered.has(r.id)) { rendered.add(r.id); appendPuRow(r, false, false); } });
 
-  if (!DATA.length) tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:2rem;">No LOBs yet.</td></tr>';
+  const archivedCount = DATA.filter(r => r.is_active === false).length;
+  if (!visible.length && archivedCount) {
+    tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:2rem;">${archivedCount} archived LOB${archivedCount>1?'s':''}. Check "Show Archived" to view.</td></tr>`;
+  } else if (!visible.length) {
+    tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:2rem;">No LOBs yet.</td></tr>';
+  }
 }
 
 function appendPuRow(r, isChild, isParent) {
   const tr = document.createElement('tr');
+  const archived = r.is_active === false;
   if (isChild) tr.style.background = 'var(--surface-raised, rgba(0,0,0,0.02))';
+  if (archived) tr.style.opacity = '0.55';
   const indent = isChild ? '<span style="color:var(--text-muted);margin-right:4px;">└</span>' : '';
   const multiBadge = isParent ? ' <span style="font-size:0.68rem;background:var(--accent);color:#fff;padding:1px 5px;border-radius:10px;">Multi</span>' : isChild ? ' <span style="font-size:0.68rem;background:var(--border);color:var(--text-muted);padding:1px 5px;border-radius:10px;">Sub</span>' : '';
+  const archiveBadge = archived ? ' <span style="font-size:0.68rem;background:#f59e0b;color:#fff;padding:1px 6px;border-radius:10px;">Archived</span>' : '';
   const bhCount = (r.business_hours || []).length;
   const actCount = (r.assigned_activities || []).length;
   const routeCount = (r.call_routes || []).length;
+  const archiveBtn = archived
+    ? `<button class="btn btn-sm" style="background:#059669;color:#fff;" onclick="archiveItem(${r.id},'restore')">Restore</button>`
+    : `<button class="btn btn-sm" style="background:#f59e0b;color:#fff;" onclick="archiveItem(${r.id},'archive')">Archive</button>`;
   tr.innerHTML = `
-    <td style="font-weight:600;">${indent}${esc(r.name)}${multiBadge}</td>
+    <td style="font-weight:600;">${indent}${esc(r.name)}${multiBadge}${archiveBadge}</td>
     <td style="color:var(--text-muted);font-size:.85rem;">${esc(r.description || '—')}</td>
     <td style="font-size:.82rem;font-family:monospace;">${esc(r.timezone || '{{ DEFAULT_TIMEZONE }}')}</td>
     <td>${r.employee_count}</td>
@@ -233,8 +251,11 @@ function appendPuRow(r, isChild, isParent) {
     <td>${actCount ? '<span class="badge-count">'+actCount+'</span>' : '—'}</td>
     <td>${routeCount ? '<span class="badge-count">'+routeCount+'</span>' : '—'}</td>
     <td>${r.is_active ? '✓' : '—'}</td>
-    <td><button class="btn btn-sm" onclick='editItem(${r.id})'>Edit</button>
-        <button class="btn btn-sm btn-danger" onclick="deleteItem(${r.id})">Delete</button></td>`;
+    <td style="white-space:nowrap;">
+      <button class="btn btn-sm" onclick='editItem(${r.id})'>Edit</button>
+      ${archiveBtn}
+      ${archived ? '<button class="btn btn-sm btn-danger" onclick="deleteItem('+r.id+')">Delete</button>' : ''}
+    </td>`;
   tbody.appendChild(tr);
 }
 
@@ -473,9 +494,27 @@ async function saveItem() {
   if (data.success) { location.reload(); } else { alert(data.error||'Save failed'); }
 }
 
+/* ── Archive / Restore ── */
+async function archiveItem(id, action) {
+  const label = action === 'archive' ? 'Archive' : 'Restore';
+  const msg = action === 'archive'
+    ? 'Archive this LOB? It will be hidden from dropdowns and reports but all historical data (forecasts, schedules, call volume) will be preserved. You can restore it at any time.'
+    : 'Restore this LOB? It will appear in all dropdowns and sections again.';
+  if (!confirm(msg)) return;
+  const res = await fetch('/settings/planning-units/archive', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id, action})});
+  const data = await res.json();
+  if (data.success) {
+    // Update local data and re-render without full reload
+    const item = DATA.find(r => r.id === id);
+    if (item) item.is_active = data.is_active;
+    if (action === 'archive') document.getElementById('showArchived').checked = true;
+    render();
+  } else { alert(data.error || `${label} failed`); }
+}
+
 /* ── Delete ── */
 async function deleteItem(id) {
-  if (!confirm('Delete this LOB? Associated employees will become unassigned.')) return;
+  if (!confirm('Permanently delete this LOB? All associated data (forecasts, schedules, call routes) will be removed and employees will become unassigned. This cannot be undone.\n\nConsider archiving instead if you want to keep the history.')) return;
   const res = await fetch('/settings/planning-units/delete', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id})});
   const data = await res.json();
   if (data.success) { location.reload(); } else { alert(data.error||'Delete failed'); }

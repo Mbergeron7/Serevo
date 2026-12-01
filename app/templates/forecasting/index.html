@@ -340,6 +340,18 @@
       <label><input type="checkbox" name="lob" value="{{ lob }}" checked onchange="onLobCheckChange()"> {{ lob }}</label>
       {% endfor %}
     </div>
+    {% if archived_lobs %}
+    <div style="border-top:1px solid var(--border);margin-top:6px;padding-top:6px;">
+      <label style="font-size:.78rem;color:var(--text-muted);cursor:pointer;display:flex;align-items:center;gap:4px;">
+        <input type="checkbox" id="showArchivedLobs" onchange="toggleArchivedLobs()"> Show Archived ({{ archived_lobs|length }})
+      </label>
+      <div class="lob-list" id="archivedLobList" style="display:none;">
+        {% for lob in archived_lobs %}
+        <label style="opacity:.65;"><input type="checkbox" name="lob" value="{{ lob }}" onchange="onLobCheckChange()"> {{ lob }} <span style="font-size:.7rem;color:#f59e0b;">(archived)</span></label>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
   </div>
   <div class="settings-panel">
     <div class="setting-group">
@@ -726,6 +738,12 @@
 {% block scripts %}
 <script>
 const ALL_LOBS = {{ all_lobs | tojson }};
+const ARCHIVED_LOBS = {{ (archived_lobs or []) | tojson }};
+function toggleArchivedLobs() {
+  const show = document.getElementById('showArchivedLobs').checked;
+  const el = document.getElementById('archivedLobList');
+  if (el) el.style.display = show ? '' : 'none';
+}
 let chartOffered = null, chartAht = null, chartReq = null;
 let forecastData = {};  // {lob: {daily, totals}}
 let _loadedYears = new Set();  // track which years we've fetched data for
