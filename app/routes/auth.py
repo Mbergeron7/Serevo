@@ -75,13 +75,6 @@ def demo_entry():
 @auth_bp.route("/login", methods=["GET", "POST"])
 def login():
     _ensure_demo_accounts()
-
-    # In demo mode, auto-login on GET — no password needed
-    if request.method == "GET":
-        result = _demo_auto_login()
-        if result:
-            return result
-
     error = None
 
     if request.method == "POST":
