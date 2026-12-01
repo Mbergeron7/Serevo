@@ -289,14 +289,34 @@ def weekly_hours():
 
     emp = Employee.query.filter_by(email=user.get("email"), status="Active").first()
     if not emp:
+        # Try lookup by user.employee_id
+        eid = user.get("employee_id")
+        if eid:
+            emp = Employee.query.get(eid)
+    if not emp:
         return jsonify(success=True, days=[], total_hours=0, employee_found=False)
 
     # Calculate Monday of current week
     today = date.today()
     monday = today - timedelta(days=today.weekday())
 
+    # Load scheduled hours for the week
+    from app.models import Schedule
+    sched_map = {}
+    try:
+        scheds = Schedule.query.filter(
+            Schedule.employee_id == emp.id,
+            Schedule.schedule_date >= monday,
+            Schedule.schedule_date <= monday + timedelta(days=6),
+        ).all()
+        for s in scheds:
+            sched_map[s.schedule_date] = round(float(s.hours or 0), 1)
+    except Exception:
+        pass
+
     days = []
     total = 0
+    total_scheduled = 0
     day_names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
     for i in range(7):
@@ -323,11 +343,14 @@ def weekly_hours():
                 elapsed = (_utcnow() - ci).total_seconds() / 3600
                 active = round(elapsed, 1)
 
+        scheduled = sched_map.get(d, 0)
         total += hrs_f
+        total_scheduled += scheduled
         days.append({
             "date": d.isoformat(),
             "day": day_names[i],
             "hours": hrs_f,
+            "scheduled_hours": scheduled,
             "active_hours": active,
             "is_today": d == today,
         })
@@ -336,6 +359,7 @@ def weekly_hours():
         success=True,
         days=days,
         total_hours=round(total, 1),
+        total_scheduled=round(total_scheduled, 1),
         week_start=monday.isoformat(),
     )
 
