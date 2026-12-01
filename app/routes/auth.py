@@ -94,7 +94,11 @@ def login():
                     audit_log("login", "user", user.id, f"Login: {email}")
                 except Exception:
                     pass
-                next_page = request.args.get("next") or url_for("dashboard.index")
+                next_page = request.args.get("next") or ""
+                # Only redirect to safe page URLs — skip API endpoints,
+                # static files, and anything that isn't a real page
+                if not next_page or "/api/" in next_page or next_page.startswith("/static/") or "." in next_page.rsplit("/", 1)[-1]:
+                    next_page = url_for("dashboard.index")
                 return redirect(next_page)
 
         log.warning("Login failed: email=%s ip=%s", email, request.remote_addr)
