@@ -1029,7 +1029,7 @@ document.getElementById('empForm').addEventListener('submit', async function(e) 
 });
 
 // Restore filters from URL and initialize
-MSPicker.bind('filterLOB');
+MSPicker.bind('filterLOB', function() { currentPage=1; filterTable(); });
 restoreStateFromURL();
 filterTable();
 </script>
