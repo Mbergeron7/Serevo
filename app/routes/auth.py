@@ -64,12 +64,9 @@ def _demo_auto_login():
 
 @auth_bp.route("/demo")
 def demo_entry():
-    """Direct entry point for demo — auto-logs in without credentials."""
+    """Direct entry point for demo — shows login page with demo credentials ready."""
     _ensure_demo_accounts()
-    result = _demo_auto_login()
-    if result:
-        return result
-    return redirect(url_for("auth.login"))
+    return render_template("login.html", error=None, has_users=True, demo_entry=True)
 
 
 @auth_bp.route("/login", methods=["GET", "POST"])

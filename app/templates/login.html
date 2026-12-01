@@ -13,8 +13,24 @@
   </div>
   {% endif %}
 
+  {% if demo_entry %}
+  <div style="margin-bottom:1.25rem; padding:16px; border-radius:10px; background:linear-gradient(135deg, rgba(16,185,129,0.08), rgba(59,130,246,0.08)); border:1px solid rgba(16,185,129,0.2);">
+    <h3 style="margin:0 0 6px; font-size:.95rem; color:var(--text);">Welcome to the Demo</h3>
+    <p style="margin:0; font-size:.82rem; color:var(--text-muted);">Explore the full platform — forecasting, scheduling, real-time management, agent portal, and more. Click <strong>Enter Demo</strong> below to get started.</p>
+  </div>
+  {% endif %}
+
   <form method="POST" action="/login">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    {% if demo_entry %}
+    <input type="hidden" name="email" value="admin@demo.serevo.app">
+    <input type="hidden" name="password" value="demo">
+    <button type="submit" style="width:100%; padding:12px; font-size:1rem; font-weight:600; background:var(--brand-accent); color:#fff; border:none; border-radius:8px; cursor:pointer;">Enter Demo</button>
+    <p style="margin:12px 0 0; font-size:.78rem; color:var(--text-muted); text-align:center;">
+      Or sign in with your own account: <a href="/login" style="color:var(--brand-accent);">Log in here</a>
+    </p>
+    {% else %}
     <div class="form-group">
       <label for="email">Email</label>
       <input type="email" id="email" name="email" placeholder="you@example.com" required>
@@ -32,6 +48,7 @@
     {% endif %}
 
     <button type="submit">Sign in</button>
+    {% endif %}
   </form>
 
   {% if oauth_enabled %}
