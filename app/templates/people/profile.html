@@ -1160,10 +1160,17 @@ async function saveBasicInfo(e) {
     timezone: document.getElementById('basic_tz').value,
     schedule_excluded: document.getElementById('basic_excluded').checked,
     start_date: document.getElementById('basic_start').value,
+    skill_start: '{{ emp.skill_start.isoformat() if emp.skill_start else "" }}',
     skill_end: document.getElementById('basic_skill_end').value,
     end_date: document.getElementById('basic_end').value,
-    // Keep existing LOB
+    // Preserve fields not shown in this modal
     lob: '{{ emp.planning_unit.name if emp.planning_unit else "" }}',
+    all_skills: '{{ emp.all_skills|default("", true) }}',
+    contract_id: '{{ emp.contract_id|default("", true) }}' || null,
+    contract_type: '{{ emp.contract_type|default("Full-Time", true) }}',
+    weekly_hours: {{ emp.weekly_hours or 42.5 }},
+    days_per_week: {{ emp.days_per_week or 5 }},
+    hours_per_day: {{ emp.hours_per_day or 8.5 }},
   };
   try {
     const resp = await fetch('/api/employees/save', {
