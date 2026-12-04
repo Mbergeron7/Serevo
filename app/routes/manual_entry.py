@@ -115,6 +115,48 @@ def list_employees():
     return jsonify({"employees": result})
 
 
+@manual_entry_bp.route("/employees/get", methods=["POST"])
+@supervisor_required
+def get_employee():
+    """Return fresh employee data by DB id."""
+    data = request.get_json(silent=True) or {}
+    pk = data.get("id")
+    if not pk:
+        return jsonify({"success": False, "error": "Missing id"})
+    try:
+        emp = Employee.query.get(int(pk))
+        if not emp:
+            return jsonify({"success": False, "error": "Not found"})
+        pu = emp.planning_unit
+        return jsonify({"success": True, "employee": {
+            "_db_id": emp.id,
+            "employee_id": emp.employee_id,
+            "external_id_1": emp.external_id_1 or "",
+            "external_id_2": emp.external_id_2 or "",
+            "first_name": emp.first_name,
+            "last_name": emp.last_name,
+            "status": emp.status,
+            "lob": pu.name if pu else "",
+            "team_lead": emp.team_lead or "",
+            "email": emp.email or "",
+            "all_skills": emp.all_skills or "",
+            "languages": emp.languages or "English",
+            "contract_id": emp.contract_id or "",
+            "contract_type": emp.contract_type or "Full-Time",
+            "weekly_hours": emp.weekly_hours or 42.5,
+            "days_per_week": emp.days_per_week or 5,
+            "hours_per_day": emp.hours_per_day or 8.5,
+            "timezone": emp.timezone or DEFAULT_TIMEZONE,
+            "schedule_excluded": emp.schedule_excluded or False,
+            "start_date": emp.start_date.isoformat() if emp.start_date else "",
+            "skill_start": emp.skill_start.isoformat() if emp.skill_start else "",
+            "skill_end": emp.skill_end.isoformat() if emp.skill_end else "",
+            "end_date": emp.end_date.isoformat() if emp.end_date else "",
+        }})
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)})
+
+
 @manual_entry_bp.route("/employees/save", methods=["POST"])
 @supervisor_required
 def save_employee():

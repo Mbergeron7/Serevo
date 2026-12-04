@@ -297,7 +297,7 @@
             </div>
           </td>
           <td>
-            <button class="edit-btn" onclick='editEmp({{ emp | tojson }})'>Edit</button>
+            <button class="edit-btn" onclick='editEmpById({{ emp["_db_id"]|default(0) }})'>Edit</button>
           </td>
         </tr>
         {% endfor %}
@@ -757,6 +757,25 @@ function closeEmpModal() {
 
 function editEmp(empData) {
   openEmpModal(empData);
+}
+
+async function editEmpById(dbId) {
+  if (!dbId) return;
+  try {
+    const resp = await fetch('/api/employees/get', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({id: dbId}),
+    });
+    const data = await resp.json();
+    if (data.success && data.employee) {
+      openEmpModal(data.employee);
+    } else {
+      alert(data.error || 'Could not load employee data.');
+    }
+  } catch(err) {
+    alert('Network error: ' + err.message);
+  }
 }
 
 async function deleteEmployee() {
