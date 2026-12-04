@@ -132,10 +132,6 @@ def save_employee():
         if not emp_id_str or not first or not last:
             return jsonify({"success": False, "error": "Employee ID, First Name, and Last Name are required."})
 
-        # Planning unit
-        lob = (data.get("lob") or "").strip()
-        unit = _get_or_create_unit(lob) if lob else None
-
         # Find existing or create new
         pk = data.get("id")
         if pk:
@@ -151,30 +147,62 @@ def save_employee():
                 emp = Employee(employee_id=emp_id_str)
                 db.session.add(emp)
 
+        # Always update required fields
         emp.employee_id = emp_id_str
-        emp.external_id_1 = (data.get("external_id_1") or "").strip() or None
-        emp.external_id_2 = (data.get("external_id_2") or "").strip() or None
         emp.first_name = first
         emp.last_name = last
-        emp.status = (data.get("status") or "Active").strip()
-        emp.planning_unit_id = unit.id if unit else None
-        emp.all_skills = (data.get("all_skills") or "").strip()
-        emp.start_date = _parse_date(data.get("start_date"))
-        emp.skill_start = _parse_date(data.get("skill_start"))
-        emp.skill_end = _parse_date(data.get("skill_end"))
-        emp.end_date = _parse_date(data.get("end_date"))
-        emp.languages = (data.get("languages") or "English").strip()
-        emp.contract_type = (data.get("contract_type") or "Full-Time").strip()
-        cid = data.get("contract_id")
-        emp.contract_id = int(cid) if cid else None
-        emp.weekly_hours = float(data.get("weekly_hours") or 42.5)
-        emp.days_per_week = int(data.get("days_per_week") or 5)
-        emp.hours_per_day = float(data.get("hours_per_day") or 8.5)
-        emp.timezone = (data.get("timezone") or DEFAULT_TIMEZONE).strip()
-        emp.email = (data.get("email") or "").strip() or None
-        emp.team_lead = (data.get("team_lead") or "").strip()
-        emp.schedule_excluded = bool(data.get("schedule_excluded"))
         emp.manually_edited = True
+
+        # For optional fields: only update if the key is present in the
+        # request.  This allows partial saves — the roster Edit modal and
+        # the profile Edit Basic Info modal each send different subsets of
+        # fields, and neither should wipe out the other's data.
+        def _set_if_present(field, key, transform=None, default=None):
+            if key in data:
+                val = data[key]
+                if transform:
+                    val = transform(val)
+                elif default is not None and not val:
+                    val = default
+                setattr(emp, field, val)
+
+        _set_if_present("external_id_1", "external_id_1",
+                        lambda v: (v or "").strip() or None)
+        _set_if_present("external_id_2", "external_id_2",
+                        lambda v: (v or "").strip() or None)
+        _set_if_present("status", "status",
+                        lambda v: (v or "Active").strip())
+        if "lob" in data:
+            lob = (data["lob"] or "").strip()
+            unit = _get_or_create_unit(lob) if lob else None
+            emp.planning_unit_id = unit.id if unit else emp.planning_unit_id
+        _set_if_present("all_skills", "all_skills",
+                        lambda v: (v or "").strip())
+        _set_if_present("start_date", "start_date", _parse_date)
+        _set_if_present("skill_start", "skill_start", _parse_date)
+        _set_if_present("skill_end", "skill_end", _parse_date)
+        _set_if_present("end_date", "end_date", _parse_date)
+        _set_if_present("languages", "languages",
+                        lambda v: (v or "English").strip())
+        _set_if_present("contract_type", "contract_type",
+                        lambda v: (v or "Full-Time").strip())
+        if "contract_id" in data:
+            cid = data["contract_id"]
+            emp.contract_id = int(cid) if cid else None
+        _set_if_present("weekly_hours", "weekly_hours",
+                        lambda v: float(v or emp.weekly_hours or 42.5))
+        _set_if_present("days_per_week", "days_per_week",
+                        lambda v: int(v or emp.days_per_week or 5))
+        _set_if_present("hours_per_day", "hours_per_day",
+                        lambda v: float(v or emp.hours_per_day or 8.5))
+        _set_if_present("timezone", "timezone",
+                        lambda v: (v or DEFAULT_TIMEZONE).strip())
+        _set_if_present("email", "email",
+                        lambda v: (v or "").strip() or None)
+        _set_if_present("team_lead", "team_lead",
+                        lambda v: (v or "").strip())
+        if "schedule_excluded" in data:
+            emp.schedule_excluded = bool(data["schedule_excluded"])
 
         # Clean up future schedules when employee goes Inactive
         if emp.status == "Inactive":
