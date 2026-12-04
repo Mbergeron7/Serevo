@@ -190,6 +190,15 @@ def save_employee():
                 log.info("Cleaned %d future schedules for inactive employee %s", len(_future), emp.employee_id)
 
         db.session.commit()
+
+        # Invalidate employee list cache so the roster shows updated data immediately
+        try:
+            from app.people.manager import _emp_cache, _emp_cache_ts
+            _emp_cache.clear()
+            _emp_cache_ts.clear()
+        except Exception:
+            pass
+
         return jsonify({"success": True, "id": emp.id})
 
     except Exception as e:
@@ -223,6 +232,13 @@ def delete_employee():
                   entity_type="employee", entity_id=emp.id)
         db.session.delete(emp)
         db.session.commit()
+        # Invalidate employee list cache
+        try:
+            from app.people.manager import _emp_cache, _emp_cache_ts
+            _emp_cache.clear()
+            _emp_cache_ts.clear()
+        except Exception:
+            pass
         return jsonify({"success": True})
     except Exception as e:
         db.session.rollback()
