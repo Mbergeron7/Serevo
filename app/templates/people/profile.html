@@ -183,6 +183,9 @@
   </div>
   <div style="margin-left:auto;">
     <button class="btn btn-outline btn-sm" onclick="openEditBasicModal()">Edit Basic Info</button>
+    {% if emp.manually_edited %}
+    <button class="btn btn-outline btn-sm" style="font-size:.72rem;color:var(--text-muted);margin-left:6px;" onclick="resetToSheetSync()" title="Allow the Google Sheet sync to update this employee again">↻ Reset to Sheet Sync</button>
+    {% endif %}
   </div>
 </div>
 
@@ -1143,6 +1146,19 @@ function switchTab(tabId, btn) {
 // ── Basic Info Modal ──
 function openEditBasicModal() { document.getElementById('basicModal').style.display = ''; }
 function closeBasicModal() { document.getElementById('basicModal').style.display = 'none'; }
+
+async function resetToSheetSync() {
+  if (!confirm('Reset this employee to sheet sync? Their data will be updated from the Google Sheet on the next sync cycle (within 2 minutes). Any manual edits will be overwritten.')) return;
+  try {
+    const resp = await fetch('/api/employees/reset-sync', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({id: EMP_ID}),
+    });
+    const data = await resp.json();
+    if (data.success) { location.reload(); }
+    else { alert(data.error || 'Failed to reset'); }
+  } catch(err) { alert('Network error: ' + err.message); }
+}
 
 async function saveBasicInfo(e) {
   e.preventDefault();

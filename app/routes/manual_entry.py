@@ -157,6 +157,33 @@ def get_employee():
         return jsonify({"success": False, "error": str(e)})
 
 
+@manual_entry_bp.route("/employees/reset-sync", methods=["POST"])
+@supervisor_required
+def reset_employee_sync():
+    """Clear manually_edited flag so the sheet sync updates this employee again."""
+    data = request.get_json(silent=True) or {}
+    pk = data.get("id")
+    if not pk:
+        return jsonify({"success": False, "error": "Missing id"})
+    try:
+        emp = Employee.query.get(int(pk))
+        if not emp:
+            return jsonify({"success": False, "error": "Not found"})
+        emp.manually_edited = False
+        db.session.commit()
+        # Clear cache so roster reflects the change
+        try:
+            from app.people.manager import _emp_cache, _emp_cache_ts
+            _emp_cache.clear()
+            _emp_cache_ts.clear()
+        except Exception:
+            pass
+        return jsonify({"success": True})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({"success": False, "error": str(e)})
+
+
 @manual_entry_bp.route("/employees/save", methods=["POST"])
 @supervisor_required
 def save_employee():
