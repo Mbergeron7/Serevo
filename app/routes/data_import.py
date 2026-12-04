@@ -1760,6 +1760,11 @@ def _import_employees(rows):
         unit = _get_or_create_unit(lob) if lob else None
 
         existing = Employee.query.filter_by(employee_id=emp_id).first()
+        # Skip employees that were manually edited in the UI — their data
+        # is managed by the user, not the sheet sync.
+        if existing and existing.manually_edited:
+            skipped += 1
+            continue
         emp = existing or Employee(employee_id=emp_id)
         is_new = not existing
         log.info("Import row %d: emp_id=%s is_new=%s status_val=%r",
