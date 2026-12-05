@@ -153,6 +153,7 @@
     <p class="subtitle">Employee roster, accommodations &amp; time off</p>
   </div>
   <div style="display:flex;gap:8px;">
+    <button class="btn" style="font-size:.78rem;color:var(--text-muted);" onclick="bulkResetSync()" title="Clear all manual-edit locks so the Google Sheet sync updates everyone on the next cycle">↻ Reset All to Sheet Sync</button>
     <a href="/people/export" class="btn" style="text-decoration:none;">⬇ Export</a>
     <button class="btn btn-primary" onclick="openEmpModal()">+ Add Employee</button>
   </div>
@@ -757,6 +758,20 @@ function closeEmpModal() {
 
 function editEmp(empData) {
   openEmpModal(empData);
+}
+
+async function bulkResetSync() {
+  if (!confirm('Reset ALL employees to sheet sync? This clears manual-edit locks on everyone so the Google Sheet sync will update them on the next cycle (within 2 minutes). Any manual edits that differ from the sheet will be overwritten.')) return;
+  try {
+    const resp = await fetch('/api/employees/reset-sync', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({bulk: true}),
+    });
+    const data = await resp.json();
+    if (data.success) {
+      alert(`Done — ${data.count} employee${data.count !== 1 ? 's' : ''} reset to sheet sync. Changes will appear on the next sync cycle.`);
+    } else { alert(data.error || 'Failed'); }
+  } catch(err) { alert('Network error: ' + err.message); }
 }
 
 async function editEmpById(dbId) {

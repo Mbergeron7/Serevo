@@ -160,25 +160,34 @@ def get_employee():
 @manual_entry_bp.route("/employees/reset-sync", methods=["POST"])
 @supervisor_required
 def reset_employee_sync():
-    """Clear manually_edited flag so the sheet sync updates this employee again."""
+    """Clear manually_edited flag for one or all employees."""
     data = request.get_json(silent=True) or {}
-    pk = data.get("id")
-    if not pk:
-        return jsonify({"success": False, "error": "Missing id"})
+    bulk = data.get("bulk", False)
     try:
-        emp = Employee.query.get(int(pk))
-        if not emp:
-            return jsonify({"success": False, "error": "Not found"})
-        emp.manually_edited = False
-        db.session.commit()
-        # Clear cache so roster reflects the change
+        if bulk:
+            # Reset ALL employees back to sheet sync
+            count = Employee.query.filter_by(manually_edited=True).update(
+                {"manually_edited": False}, synchronize_session=False)
+            db.session.commit()
+            log.info("Bulk reset %d employees to sheet sync", count)
+        else:
+            pk = data.get("id")
+            if not pk:
+                return jsonify({"success": False, "error": "Missing id"})
+            emp = Employee.query.get(int(pk))
+            if not emp:
+                return jsonify({"success": False, "error": "Not found"})
+            emp.manually_edited = False
+            db.session.commit()
+            count = 1
+        # Clear cache
         try:
             from app.people.manager import _emp_cache, _emp_cache_ts
             _emp_cache.clear()
             _emp_cache_ts.clear()
         except Exception:
             pass
-        return jsonify({"success": True})
+        return jsonify({"success": True, "count": count})
     except Exception as e:
         db.session.rollback()
         return jsonify({"success": False, "error": str(e)})
