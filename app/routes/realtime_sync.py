@@ -1643,8 +1643,8 @@ def resync_feed(feed_id):
     elif feed.feed_type == "agent_status":
         deleted = AgentStatusEvent.query.filter(
             AgentStatusEvent.source == "sheet",
-            AgentStatusEvent.timestamp >= clear_start,
-            AgentStatusEvent.timestamp < clear_end,
+            AgentStatusEvent.start_ts >= clear_start,
+            AgentStatusEvent.start_ts < clear_end,
         ).delete(synchronize_session=False)
     db.session.commit()
     log.info(f"Resync: cleared {deleted} rows for dates {clear_start.date()} to {today} "
