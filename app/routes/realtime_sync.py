@@ -46,7 +46,9 @@ log = logging.getLogger("serevo.realtime_sync")
 # CP ACTIVITY SID → HUMAN-READABLE STATUS NAME
 # ═══════════════════════════════════════════════════════════════
 
-_sid_cache = {}  # populated once per app context
+_sid_cache = {}  # populated once, refreshed every 5 minutes
+_sid_cache_ts = 0
+_SID_CACHE_TTL = 300  # seconds
 
 
 def _decode_status(raw_status):
@@ -55,6 +57,7 @@ def _decode_status(raw_status):
     Uses ExternalStatusMapping records seeded from the CP_STATUS_MAP.
     Falls back to returning the raw value unchanged if no mapping exists.
     """
+    global _sid_cache_ts
     if not raw_status:
         return raw_status
 
@@ -62,20 +65,31 @@ def _decode_status(raw_status):
     if not raw_status.startswith("WA"):
         return raw_status
 
-    # Build cache once per request/context
-    if not _sid_cache:
+    # Rebuild cache if empty or stale (every 5 minutes)
+    import time as _time
+    now = _time.time()
+    if not _sid_cache or (now - _sid_cache_ts) > _SID_CACHE_TTL:
         try:
             mappings = (
                 db.session.query(ExternalStatusMapping.external_status, SegmentCode.label)
                 .join(SegmentCode, ExternalStatusMapping.segment_code_id == SegmentCode.id)
                 .all()
             )
+            _sid_cache.clear()
             for ext, label in mappings:
                 _sid_cache[ext] = label
+            _sid_cache_ts = now
         except Exception:
             log.warning("Could not load ExternalStatusMapping cache", exc_info=True)
 
     return _sid_cache.get(raw_status, raw_status)
+
+
+def clear_sid_cache():
+    """Force-clear the status SID cache so new mappings are picked up immediately."""
+    global _sid_cache_ts
+    _sid_cache.clear()
+    _sid_cache_ts = 0
 
 realtime_sync_bp = Blueprint("realtime_sync", __name__, url_prefix="/sync")
 
@@ -1636,12 +1650,16 @@ def resync_feed(feed_id):
     log.info(f"Resync: cleared {deleted} rows for dates {clear_start.date()} to {today} "
              f"(feed '{feed.name}', type={feed.feed_type})")
 
+    # Clear the status SID cache so new mappings are picked up
+    clear_sid_cache()
+
     # Run re-sync in a background thread so the request doesn't time out
     import threading
 
     def _bg_sync(app):
         with app.app_context():
             try:
+                clear_sid_cache()  # also clear in the bg thread's context
                 result = run_sync(app)
                 log.info(f"Background resync complete: {result}")
             except Exception as e:
