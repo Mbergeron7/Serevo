@@ -109,19 +109,34 @@ _LIVE_AGENTS_CACHE_TTL = 15  # seconds
 
 # Dialer status SID → human-readable name
 def _build_status_map():
-    """Build external-ID → label map from SegmentCode (activities) in the DB.
+    """Build external-ID → label map from SegmentCode (activities) AND
+    ExternalStatusMapping in the DB.  Both sources are merged so that
+    mappings added through either the Activity-code editor or the
+    External-Status-Mapping UI are honoured in the live view.
     Cached for 5 minutes to avoid hitting the DB on every refresh."""
+    m = {}
     try:
         from app.models import SegmentCode
         codes = SegmentCode.query.all()
-        m = {}
         for sc in codes:
             for ext_id in (sc.get_external_ids() or []):
                 m[ext_id.strip()] = sc.label
-        return m
     except Exception as e:
-        log.warning("Could not build status map from DB: %s", e)
-        return {}
+        log.warning("Could not build status map from SegmentCode: %s", e)
+
+    try:
+        from app.models import ExternalStatusMapping, SegmentCode as SC, db as _db
+        mappings = (
+            _db.session.query(ExternalStatusMapping.external_status, SC.label)
+            .join(SC, ExternalStatusMapping.segment_code_id == SC.id)
+            .all()
+        )
+        for ext, label in mappings:
+            m[ext.strip()] = label
+    except Exception as e:
+        log.warning("Could not build status map from ExternalStatusMapping: %s", e)
+
+    return m
 
 
 _status_map_cache = {"ts": 0, "map": {}}
