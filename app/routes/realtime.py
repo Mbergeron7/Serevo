@@ -176,8 +176,52 @@ def _parse_datetime_str(s):
     return None
 
 
+def _read_one_agent_sheet(client, sheet_key, tab_name):
+    """Read one agent-status Google Sheet tab.
+    Returns list of dicts with keys: user_id, start_time, c_activity_sid."""
+    doc = client.open_by_key(sheet_key)
+    if tab_name:
+        ws = doc.worksheet(tab_name)
+    else:
+        ws = doc.get_worksheet(0)
+
+    header_row = ws.row_values(1)
+    if not header_row:
+        return []
+
+    needed = ["user_id", "start_time", "c_activity_sid"]
+    col_map = {}
+    for col_name in needed:
+        if col_name in header_row:
+            col_map[col_name] = header_row.index(col_name) + 1
+
+    if "start_time" not in col_map:
+        all_vals = ws.get_all_values()
+        return [dict(zip(header_row, r)) for r in all_vals[1:]] if all_vals else []
+
+    all_vals = ws.get_all_values()
+    _now = datetime.datetime.now(get_app_timezone())
+    today_pfx = _now.strftime("%Y-%m-%d")
+    yest_pfx = (_now.date() - datetime.timedelta(days=1)).strftime("%Y-%m-%d")
+
+    st_idx = col_map["start_time"] - 1
+    uid_idx = col_map.get("user_id", 0) - 1 if "user_id" in col_map else None
+    sid_idx = col_map.get("c_activity_sid", 0) - 1 if "c_activity_sid" in col_map else None
+
+    rows = []
+    for r in all_vals[1:]:
+        st_val = r[st_idx] if st_idx < len(r) else ""
+        if st_val.startswith(today_pfx) or st_val.startswith(yest_pfx):
+            rows.append({
+                "user_id": r[uid_idx] if uid_idx is not None and uid_idx < len(r) else "",
+                "start_time": st_val,
+                "c_activity_sid": r[sid_idx] if sid_idx is not None and sid_idx < len(r) else "",
+            })
+    return rows
+
+
 def _read_agent_status_sheet():
-    """Read agent status rows directly from Google Sheets with caching.
+    """Read agent status rows from ALL configured agent-status Google Sheet feeds.
     Returns list of dicts with keys: user_id, start_time, c_activity_sid.
     Uses a 30-second cache to avoid hammering the API.
     A fetch lock prevents thundering-herd: only one thread fetches at a time,
@@ -212,46 +256,29 @@ def _read_agent_status_sheet():
                     entry = _sheet_cache.get(cache_key)
                     return entry[1] if entry else []
 
-            doc = client.open_by_key(AGENT_STATUS_SHEET_ID)
-            ws = doc.get_worksheet(0)
-            # Read only the header row first to find needed columns
-            header_row = ws.row_values(1)
-            if not header_row:
-                rows = []
+            # Discover all active agent-status feeds from the database
+            from app.models import DataFeed
+            feeds = DataFeed.query.filter_by(feed_type="agent_status", is_active=True).all()
+
+            rows = []
+            if feeds:
+                for feed in feeds:
+                    try:
+                        feed_rows = _read_one_agent_sheet(
+                            client, feed.sheet_key, feed.sheet_tab
+                        )
+                        log.info(f"Agent status feed '{feed.name}' tab '{feed.sheet_tab or '0'}': {len(feed_rows)} rows")
+                        rows.extend(feed_rows)
+                    except Exception as fe:
+                        log.error(f"Failed to read feed '{feed.name}': {fe}")
             else:
-                needed = ["user_id", "start_time", "c_activity_sid"]
-                col_map = {}  # col_name -> 1-based col index
-                for col_name in needed:
-                    if col_name in header_row:
-                        col_map[col_name] = header_row.index(col_name) + 1
+                # Fallback to hardcoded sheet ID if no feeds configured
+                feed_rows = _read_one_agent_sheet(
+                    client, AGENT_STATUS_SHEET_ID, ""
+                )
+                rows.extend(feed_rows)
 
-                if "start_time" not in col_map:
-                    # Fallback: read all values if we can't find start_time
-                    all_vals = ws.get_all_values()
-                    rows = [dict(zip(header_row, r)) for r in all_vals[1:]] if all_vals else []
-                else:
-                    # Fetch all values but build dicts for only the 3 needed keys,
-                    # filtering by date as we go to keep memory low.
-                    all_vals = ws.get_all_values()
-                    from zoneinfo import ZoneInfo
-                    _now = datetime.datetime.now(get_app_timezone())
-                    today_pfx = _now.strftime("%Y-%m-%d")
-                    yest_pfx = (_now.date() - datetime.timedelta(days=1)).strftime("%Y-%m-%d")
-
-                    st_idx = col_map["start_time"] - 1
-                    uid_idx = col_map.get("user_id", 0) - 1 if "user_id" in col_map else None
-                    sid_idx = col_map.get("c_activity_sid", 0) - 1 if "c_activity_sid" in col_map else None
-
-                    rows = []
-                    for r in all_vals[1:]:
-                        st_val = r[st_idx] if st_idx < len(r) else ""
-                        if st_val.startswith(today_pfx) or st_val.startswith(yest_pfx):
-                            rows.append({
-                                "user_id": r[uid_idx] if uid_idx is not None and uid_idx < len(r) else "",
-                                "start_time": st_val,
-                                "c_activity_sid": r[sid_idx] if sid_idx is not None and sid_idx < len(r) else "",
-                            })
-            log.info(f"Agent status sheet: fetched {len(rows)} relevant rows")
+            log.info(f"Agent status sheets: fetched {len(rows)} total relevant rows from {len(feeds) if feeds else 1} feed(s)")
 
             # Don't cache suspiciously small results — serve stale
             if len(rows) < 5:
