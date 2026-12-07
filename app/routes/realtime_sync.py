@@ -69,18 +69,27 @@ def _decode_status(raw_status):
     import time as _time
     now = _time.time()
     if not _sid_cache or (now - _sid_cache_ts) > _SID_CACHE_TTL:
+        _sid_cache.clear()
+        # Source 1: SegmentCode.external_ids (JSON array on each activity)
+        try:
+            codes = SegmentCode.query.all()
+            for sc in codes:
+                for ext_id in (sc.get_external_ids() or []):
+                    _sid_cache[ext_id.strip()] = sc.label
+        except Exception:
+            log.warning("Could not load SegmentCode external_ids cache", exc_info=True)
+        # Source 2: ExternalStatusMapping table (overrides if duplicates)
         try:
             mappings = (
                 db.session.query(ExternalStatusMapping.external_status, SegmentCode.label)
                 .join(SegmentCode, ExternalStatusMapping.segment_code_id == SegmentCode.id)
                 .all()
             )
-            _sid_cache.clear()
             for ext, label in mappings:
                 _sid_cache[ext] = label
-            _sid_cache_ts = now
         except Exception:
             log.warning("Could not load ExternalStatusMapping cache", exc_info=True)
+        _sid_cache_ts = now
 
     return _sid_cache.get(raw_status, raw_status)
 
