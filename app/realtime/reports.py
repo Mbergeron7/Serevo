@@ -20,7 +20,8 @@ from collections import defaultdict
 
 from app.realtime.actuals import (get_interval_actuals, get_agent_events,
                                   is_productive, is_logged_in,
-                                  LOGGED_IN_STATUSES, OFFLINE_STATUSES)
+                                  LOGGED_IN_STATUSES, OFFLINE_STATUSES,
+                                  _normalize_status)
 
 log = logging.getLogger("serevo.reports")
 
@@ -488,19 +489,26 @@ def service_level_report(lobs, date_obj, user=None, sheet=None):
 
 def _is_present(status):
     """True if the agent is present at work — logged-in OR off-queue.
-    Off-queue agents are still at work, just not taking contacts."""
+    Off-queue agents are still at work, just not taking contacts.
+    Handles V2-suffixed labels (e.g. 'Ready V2' matches 'ready')."""
     s = str(status or "").strip().lower()
-    return s in LOGGED_IN_STATUSES or s == "off queue"
+    if s in LOGGED_IN_STATUSES or s == "off queue":
+        return True
+    n = _normalize_status(s)
+    return n in LOGGED_IN_STATUSES or n == "off queue" or s.startswith("ooq")
 
 
 def _is_offline(status):
     """True only if the agent has explicitly logged out / gone offline.
     Activity codes like ooq_coaching, ooq_client_account_work etc. are
-    NOT offline — the agent is still at work in a non-queue activity."""
+    NOT offline — the agent is still at work in a non-queue activity.
+    Handles V2-suffixed labels (e.g. 'Offline V2' matches 'offline')."""
     s = str(status or "").strip().lower()
     if not s:
         return True  # no status = treat as offline
-    return s in OFFLINE_STATUSES
+    if s in OFFLINE_STATUSES:
+        return True
+    return _normalize_status(s) in OFFLINE_STATUSES
 
 
 def _first_last_login(events):

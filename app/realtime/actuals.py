@@ -26,10 +26,29 @@ TAB_AGENT_STATUS = "AGENT STATUS RAW"
 
 # Statuses that count as productive / logged in. Compared lower-case.
 PRODUCTIVE_STATUSES = {"on queue", "available", "interacting", "on call", "acw",
-                       "after call work", "idle", "ready", "busy", "talking", "wrap up"}
+                       "after call work", "idle", "ready", "busy", "talking", "wrap up",
+                       "on-call", "web leads", "echat", "reserved", "no-answer",
+                       "no-mic", "rejected", "cool-down", "long distance",
+                       "leader on duty"}
 LOGGED_IN_STATUSES = PRODUCTIVE_STATUSES | {"break", "lunch", "meeting", "training",
-                                            "coaching", "meal", "not responding", "away"}
-OFFLINE_STATUSES = {"offline", "logged out", "logout"}
+                                            "coaching", "meal", "not responding", "away",
+                                            "on break", "no answer", "cool down",
+                                            "ooq after shift", "ooq client account work",
+                                            "ooq coaching", "ooq meeting", "ooq personal",
+                                            "ooq system issue", "ooq training", "ooq- on call"}
+OFFLINE_STATUSES = {"offline", "logged out", "logout", "unavailable"}
+
+
+def _normalize_status(s):
+    """Strip V2/version suffixes for status matching."""
+    import re
+    return re.sub(r'\s*v\d+\s*$', '', s, flags=re.IGNORECASE).strip()
+
+
+def is_logged_in(status):
+    """Check if status represents a logged-in state, handling V2 suffixes."""
+    s = str(status or "").strip().lower()
+    return s in LOGGED_IN_STATUSES or _normalize_status(s) in LOGGED_IN_STATUSES
 
 
 def _parse_ts(v):
@@ -51,11 +70,8 @@ def _num(v, default=None):
 
 
 def is_productive(status):
-    return str(status or "").strip().lower() in PRODUCTIVE_STATUSES
-
-
-def is_logged_in(status):
-    return str(status or "").strip().lower() in LOGGED_IN_STATUSES
+    s = str(status or "").strip().lower()
+    return s in PRODUCTIVE_STATUSES or _normalize_status(s) in PRODUCTIVE_STATUSES
 
 
 # ── Interval actuals ──────────────────────────────────────────

@@ -366,9 +366,17 @@ def _get_live_agents_from_sheet():
         # Check if agent ever had a productive (logged-in) status today
         _PRODUCTIVE = {"ready", "on-call", "on call", "oncall", "available",
                        "inbound", "outbound", "acw", "after call work",
-                       "wrap", "wrap-up", "wrapup", "wrap up"}
+                       "wrap", "wrap-up", "wrapup", "wrap up",
+                       "echat", "web leads", "reserved", "cool-down",
+                       "cool down", "long distance", "leader on duty",
+                       "busy", "no-answer", "no answer", "no-mic", "rejected"}
+        import re
+        def _strip_v(s):
+            return re.sub(r'\s*v\d+\s*$', '', s, flags=re.IGNORECASE).strip()
         had_productive = any(
-            e["status"].strip().lower() in _PRODUCTIVE for e in events
+            e["status"].strip().lower() in _PRODUCTIVE
+            or _strip_v(e["status"].strip().lower()) in _PRODUCTIVE
+            for e in events
         )
         agent_now[uid] = {
             "status": last["status"],
