@@ -302,8 +302,8 @@ def _read_agent_status_sheet():
                     return entry[1] if entry else []
 
             # Discover all active agent-status feeds from the database
-            from app.models import DataFeed
-            feeds = DataFeed.query.filter_by(feed_type="agent_status", is_active=True).all()
+            from app.models import DataFeed, org_scope
+            feeds = org_scope(DataFeed.query, DataFeed).filter_by(feed_type="agent_status", is_active=True).all()
 
             rows = []
             if feeds:

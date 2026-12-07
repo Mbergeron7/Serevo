@@ -562,8 +562,8 @@ def absenteeism_report(lobs, date_obj, user=None, sheet=None, late_grace_mins=2,
     # counted as absent, late, or early leave
     approved_timeoff = {}  # employee_id (int) -> PTOEntry
     try:
-        from app.models import PTOEntry
-        ptos = PTOEntry.query.filter(
+        from app.models import PTOEntry, org_scope_by_employee
+        ptos = org_scope_by_employee(PTOEntry.query, PTOEntry).filter(
             PTOEntry.start_date <= date_obj,
             PTOEntry.end_date >= date_obj,
             PTOEntry.approval_status == "approved",
@@ -576,8 +576,8 @@ def absenteeism_report(lobs, date_obj, user=None, sheet=None, late_grace_mins=2,
     # Also check TimeClock as secondary presence data
     clocked_in = {}  # ext employee_id → first clock_in datetime
     try:
-        from app.models import TimeClock, Employee
-        clocks = TimeClock.query.filter(TimeClock.date == date_obj).all()
+        from app.models import TimeClock, Employee, org_scope_by_employee as _osc_emp
+        clocks = _osc_emp(TimeClock.query, TimeClock).filter(TimeClock.date == date_obj).all()
         for tc in clocks:
             emp = Employee.query.get(tc.employee_id)
             if emp:
