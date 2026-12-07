@@ -2464,7 +2464,21 @@ def get_demo_live_agents():
 
         by_lob.setdefault(lob, []).append(agent)
 
-    return {"by_lob": by_lob, "pre_shift": pre_shift}
+    # Build status_meta so frontend gets colors and classification
+    _demo_status_meta = {
+        "Ready": {"color": "#28a745", "is_productive": True, "activity_type": "presence"},
+        "On-call": {"color": "#1565c0", "is_productive": True, "activity_type": "presence"},
+        "Cool-Down": {"color": "#f9a825", "is_productive": True, "activity_type": "presence"},
+        "On Break": {"color": "#ef6c00", "is_productive": False, "activity_type": "break"},
+        "Lunch": {"color": "#e65100", "is_productive": False, "activity_type": "break"},
+        "Unavailable": {"color": "#c62828", "is_productive": False, "activity_type": "presence"},
+        "Offline": {"color": "#607d8b", "is_productive": False, "activity_type": "absence"},
+        "ooq Meeting": {"color": "#00838f", "is_productive": False, "activity_type": "meeting"},
+        "ooq Training": {"color": "#2e7d32", "is_productive": False, "activity_type": "meeting"},
+        "ooq Coaching": {"color": "#1b5e20", "is_productive": False, "activity_type": "meeting"},
+        "ooq Personal": {"color": "#6a1b9a", "is_productive": False, "activity_type": "meeting"},
+    }
+    return {"by_lob": by_lob, "pre_shift": pre_shift, "status_meta": _demo_status_meta}
 
 
 def get_demo_agent_detail(user_id):

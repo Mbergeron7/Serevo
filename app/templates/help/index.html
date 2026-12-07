@@ -252,6 +252,7 @@
 
       <h3>Editing an Employee</h3>
       <p>Click on any employee row to open their profile. Click the <strong>Edit</strong> button to modify their details. Changes are saved when you click Save. All edits are tracked in the audit log.</p>
+      <p>When you manually edit an employee, they are flagged as <strong>manually edited</strong> so that the next Google Sheet sync doesn't overwrite your changes. To revert an employee back to syncing from the Google Sheet, click <strong>Reset to Sheet Sync</strong> on their profile. To reset all employees at once, use the <strong>Reset All to Sheet Sync</strong> button on the roster page.</p>
 
       <h3>Employee Profile Details</h3>
       <p>Each employee's profile page contains several tabs/sections:</p>
@@ -619,7 +620,7 @@
       <p>The Forecasting module helps predict future workload demand. Upload historical volume data to generate forecasts that feed into capacity planning and schedule generation.</p>
 
       <h3>Viewing Forecasts</h3>
-      <p>Select an LOB (LOB) and date range to view forecast data. Charts show predicted vs. actual volumes by interval. Toggle between daily totals and interval-level detail (15-minute or 30-minute granularity).</p>
+      <p>Use the <strong>LOB dropdown</strong> (multi-select) at the top to choose which lines of business to include. All controls — LOB selection, method, interval, forecast days, AHT, and shrinkage — are in a single compact row. Select one or more LOBs, set your parameters, and click <strong>Load</strong> to view forecast data. Charts show predicted vs. actual volumes by interval. Toggle between Daily, Weekly, Monthly, and Yearly views. The <strong>OTF (Over the Forecast)</strong> card shows how actual volume compares to the forecast — a positive number means actuals exceeded the forecast.</p>
 
       <h3>Importing Data</h3>
       <p>Use the <strong>Data Import</strong> section to upload historical contact volumes. The system uses this data to calculate trends and generate forecasts. You can import via CSV upload or configure an API connection for automated data feeds (see <strong>Settings &rarr; API Connections</strong>).</p>
@@ -1312,6 +1313,16 @@
       </ol>
       <p>To edit a user, click their row. You can change roles, update email, link/unlink employee records, or deactivate the account.</p>
 
+      <!-- Organizations -->
+      <h3>Organizations (Multi-Tenancy)</h3>
+      <p>{{ brand_name }} supports multiple organizations within a single instance. Each organization has its own isolated data — employees, schedules, forecasts, connections, and reports are completely separate between organizations.</p>
+      <ul style="margin:6px 0 12px 20px;font-size:.88rem;line-height:1.7;">
+        <li><strong>Creating an Organization</strong> — Go to <strong>Admin &rarr; Manage Organizations</strong>. Enter a name, URL slug, timezone, and optional domain. Click <strong>Create</strong>.</li>
+        <li><strong>Switching Organizations</strong> — Click <strong>Switch</strong> next to any organization to work within it. The organization badge in the top-right shows which org you're currently in.</li>
+        <li><strong>Data Isolation</strong> — All data (employees, schedules, PTO, attendance, real-time feeds, forecasts) is scoped to the active organization. Switching orgs shows only that org's data.</li>
+        <li><strong>Users</strong> — Click <strong>Users</strong> next to an organization to manage who has access to it.</li>
+      </ul>
+
       <!-- Activities Setup -->
       <h3>Activities Setup</h3>
       <p>Activities define everything your workforce does during a shift — productive work, breaks, meetings, training, etc. They are the foundation of scheduling, adherence monitoring, and reporting.</p>
@@ -1344,7 +1355,18 @@
       </ul>
 
       <h4 style="font-size:.88rem;margin:12px 0 4px;color:var(--text-primary);">External IDs</h4>
-      <p>If you integrate with external systems (ACD, telephony, WFM APIs), each activity can have an <strong>External ID</strong> that maps to the corresponding activity code in the external system. This ensures data flows correctly between {{ brand_name }} and your other tools.</p>
+      <p>If you integrate with external systems (ACD, telephony, WFM APIs), each activity can have one or more <strong>External IDs</strong> that map to the corresponding activity codes in the external system. This ensures data flows correctly between {{ brand_name }} and your other tools. You can add multiple external IDs per activity — useful when migrating between phone systems (e.g., mapping both old and new system codes to the same activity).</p>
+
+      <h4 style="font-size:.88rem;margin:12px 0 4px;color:var(--text-primary);">Activity Type &amp; Status Classification</h4>
+      <p>Each activity has a <strong>Type</strong> that controls how it is classified across the entire platform — live agents, absenteeism, efficiency, adherence, and all reports:</p>
+      <ul style="margin:6px 0 12px 20px;font-size:.88rem;line-height:1.7;">
+        <li><strong>Presence</strong> — the agent is working. Combined with the <em>Productive</em> flag, this determines if time counts as productive (e.g., taking calls) or non-productive (e.g., logged in but unavailable).</li>
+        <li><strong>Break</strong> — a scheduled break. The agent is logged in and at work, but not taking contacts. Counts as paid time by default.</li>
+        <li><strong>Meeting</strong> — off-queue activities like coaching, training, team meetings. The agent is at work but not in the queue.</li>
+        <li><strong>Absence</strong> — the agent is offline / not working. Used for logged-out, offline, and similar statuses. Agents in an absence-type status are hidden from the Live Agents view.</li>
+        <li><strong>Vacation</strong> — planned time off. Treated the same as absence for status classification.</li>
+      </ul>
+      <p><strong>Important:</strong> When adding new activities for a new phone system or ACD integration, make sure the Activity Type and Productive/Paid flags are set correctly. If an "Offline" activity is accidentally set to "Presence", agents who are logged out will still appear as active in the Live Agents view.</p>
 
       <h4 style="font-size:.88rem;margin:12px 0 4px;color:var(--text-primary);">Multi-Activity Support</h4>
       <p>{{ brand_name }} supports parent/child activity relationships for complex scheduling:</p>
@@ -1600,6 +1622,18 @@
         <li><strong>Agent Status Sheet</strong> — real-time or near-real-time agent status data (logged in, on call, on break, etc.). Used by the Real-Time Management page.</li>
         <li><strong>Call Status Sheet</strong> — live call/contact volume metrics (calls in queue, calls handled, wait times). Used on the Real-Time dashboard.</li>
       </ul>
+
+      <h4 style="font-size:.88rem;margin:12px 0 4px;color:var(--text-primary);">Multiple Data Feeds</h4>
+      <p>{{ brand_name }} supports connecting <strong>multiple data feeds</strong> of the same type — for example, two agent status feeds from different phone systems running in parallel during a migration. Each feed can point to a different Google Sheet or a different tab within the same workbook.</p>
+      <ul style="margin:6px 0 12px 20px;font-size:.88rem;line-height:1.7;">
+        <li>Go to <strong>Settings &rarr; Connections</strong> and click <strong>+ Add Data Feed</strong>.</li>
+        <li>Set the <strong>Feed Type</strong> (Agent Status, Call Volume, etc.) and <strong>Data Format</strong> (Interval or Event).</li>
+        <li>Enter the Google Sheet key and <strong>Tab Name</strong> (e.g., "Sheet2" if the new phone system data is on a different tab).</li>
+        <li>Use <strong>Custom Column Mapping</strong> if the new sheet's columns have different names (e.g., "user_id" vs "agent_id").</li>
+        <li>Employee matching uses <strong>all three ID fields</strong> (Employee ID, External ID 1, External ID 2) — set up the external IDs on each employee's profile so the system can match data from both phone systems.</li>
+        <li>Use the <strong>Re-sync</strong> button after changing activity code mappings to clear old data and re-import with the correct labels.</li>
+      </ul>
+      <p>All feeds of the same type merge automatically — the Live Agents view, Absenteeism, Agent Status, and Efficiency reports all combine data from every active feed.</p>
       <p>For each one: paste the sheet key into the corresponding field and click <strong>Save</strong>. Then click <strong>Test Connection</strong> to verify {{ brand_name }} can access the sheet. A green checkmark confirms success; a red error means the sheet hasn't been shared with the service account yet (go back and re-share it).</p>
 
       <h4 style="font-size:.88rem;margin:12px 0 4px;color:var(--text-primary);">Sheet Format Requirements</h4>
@@ -1965,6 +1999,9 @@
     </div>
     <div class="help-body">
       <p>The agent portal is the personal hub for every agent. It provides access to schedules, time-off requests, shift marketplace, and self-service features.</p>
+
+      <h3>Weekly Hours Chart</h3>
+      <p>At the top of the portal, a bar chart shows your hours for the current week. Dark bars represent clock-in/clock-out hours; lighter bars show <strong>scheduled hours</strong> as a fallback when no clock data is available. This gives you a quick view of your weekly workload.</p>
 
       <h3>My Schedule</h3>
       <p>View your upcoming shifts in a weekly calendar view. Each shift shows:</p>
