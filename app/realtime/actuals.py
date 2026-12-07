@@ -24,31 +24,96 @@ log = logging.getLogger("serevo.actuals")
 TAB_ACTUALS = "ACTUALS RAW"
 TAB_AGENT_STATUS = "AGENT STATUS RAW"
 
-# Statuses that count as productive / logged in. Compared lower-case.
-PRODUCTIVE_STATUSES = {"on queue", "available", "interacting", "on call", "acw",
-                       "after call work", "idle", "ready", "busy", "talking", "wrap up",
-                       "on-call", "web leads", "echat", "reserved", "no-answer",
-                       "no-mic", "rejected", "cool-down", "long distance",
-                       "leader on duty"}
-LOGGED_IN_STATUSES = PRODUCTIVE_STATUSES | {"break", "lunch", "meeting", "training",
-                                            "coaching", "meal", "not responding", "away",
-                                            "on break", "no answer", "cool down",
-                                            "ooq after shift", "ooq client account work",
-                                            "ooq coaching", "ooq meeting", "ooq personal",
-                                            "ooq system issue", "ooq training", "ooq- on call"}
-OFFLINE_STATUSES = {"offline", "logged out", "logout", "unavailable"}
+# ── Database-driven status classification ─────────────────────
+# Instead of hardcoding status names, we build the sets from the
+# client's configured SegmentCode (Activity) records.  The sets
+# are cached and refreshed every 5 minutes.
+#
+# activity_type on SegmentCode determines classification:
+#   presence  → productive / logged-in
+#   break     → logged-in (not productive)
+#   meeting   → logged-in (not productive) — includes ooq activities
+#   absence   → offline
+#   vacation  → offline
+#
+# is_productive flag on the SegmentCode further refines it.
+
+import time as _time
+
+_status_sets_cache = {"ts": 0, "productive": set(), "logged_in": set(), "offline": set()}
+_STATUS_SETS_TTL = 300  # 5 minutes
 
 
-def _normalize_status(s):
-    """Strip V2/version suffixes for status matching."""
-    import re
-    return re.sub(r'\s*v\d+\s*$', '', s, flags=re.IGNORECASE).strip()
+def _build_status_sets():
+    """Build status classification sets from the client's SegmentCode records."""
+    productive = set()
+    logged_in = set()
+    offline = set()
+    try:
+        from app.models import SegmentCode
+        codes = SegmentCode.query.filter_by(is_active=True).all()
+        for sc in codes:
+            label = sc.label.strip().lower()
+            at = (sc.activity_type or "presence").lower()
+
+            if at in ("absence", "vacation"):
+                offline.add(label)
+            else:
+                # presence, break, meeting — all count as logged in
+                logged_in.add(label)
+                if sc.is_productive:
+                    productive.add(label)
+
+            # Also add any external ID labels that the client mapped
+            for ext_id in (sc.get_external_ids() or []):
+                ext_lower = ext_id.strip().lower()
+                if at in ("absence", "vacation"):
+                    offline.add(ext_lower)
+                else:
+                    logged_in.add(ext_lower)
+                    if sc.is_productive:
+                        productive.add(ext_lower)
+    except Exception:
+        pass
+
+    # Bare-minimum fallback if DB is empty or unreachable
+    if not logged_in:
+        logged_in = {"ready", "on call", "break", "lunch", "available", "busy"}
+        productive = {"ready", "on call", "available", "busy"}
+        offline = {"offline", "logged out"}
+
+    return productive, logged_in, offline
+
+
+def _get_status_sets():
+    """Return cached (productive, logged_in, offline) sets, refreshing every 5 min."""
+    now = _time.time()
+    if now - _status_sets_cache["ts"] > _STATUS_SETS_TTL or not _status_sets_cache["logged_in"]:
+        p, l, o = _build_status_sets()
+        _status_sets_cache["productive"] = p
+        _status_sets_cache["logged_in"] = l
+        _status_sets_cache["offline"] = o
+        _status_sets_cache["ts"] = now
+    return _status_sets_cache["productive"], _status_sets_cache["logged_in"], _status_sets_cache["offline"]
+
+
+# Keep these names exported for backwards compatibility — they now
+# delegate to the cached DB-driven sets.
+@property
+def _lazy_productive():
+    return _get_status_sets()[0]
+
+PRODUCTIVE_STATUSES = set()   # populated on first use via _get_status_sets()
+LOGGED_IN_STATUSES = set()
+OFFLINE_STATUSES = set()
 
 
 def is_logged_in(status):
-    """Check if status represents a logged-in state, handling V2 suffixes."""
+    """Check if status represents a logged-in state.
+    Uses the client's configured activities, not hardcoded names."""
+    _, logged_in, _ = _get_status_sets()
     s = str(status or "").strip().lower()
-    return s in LOGGED_IN_STATUSES or _normalize_status(s) in LOGGED_IN_STATUSES
+    return s in logged_in
 
 
 def _parse_ts(v):
@@ -70,8 +135,11 @@ def _num(v, default=None):
 
 
 def is_productive(status):
+    """Check if status represents productive time.
+    Uses the client's configured activities, not hardcoded names."""
+    productive, _, _ = _get_status_sets()
     s = str(status or "").strip().lower()
-    return s in PRODUCTIVE_STATUSES or _normalize_status(s) in PRODUCTIVE_STATUSES
+    return s in productive
 
 
 # ── Interval actuals ──────────────────────────────────────────

@@ -364,18 +364,10 @@ def _get_live_agents_from_sheet():
         last = events[-1]
         mins = round((now_est - last["dt"]).total_seconds() / 60, 1)
         # Check if agent ever had a productive (logged-in) status today
-        _PRODUCTIVE = {"ready", "on-call", "on call", "oncall", "available",
-                       "inbound", "outbound", "acw", "after call work",
-                       "wrap", "wrap-up", "wrapup", "wrap up",
-                       "echat", "web leads", "reserved", "cool-down",
-                       "cool down", "long distance", "leader on duty",
-                       "busy", "no-answer", "no answer", "no-mic", "rejected"}
-        import re
-        def _strip_v(s):
-            return re.sub(r'\s*v\d+\s*$', '', s, flags=re.IGNORECASE).strip()
+        from app.realtime.actuals import _get_status_sets
+        _productive_set, _, _ = _get_status_sets()
         had_productive = any(
-            e["status"].strip().lower() in _PRODUCTIVE
-            or _strip_v(e["status"].strip().lower()) in _PRODUCTIVE
+            e["status"].strip().lower() in _productive_set
             for e in events
         )
         agent_now[uid] = {
@@ -2068,9 +2060,8 @@ def api_live_agents():
             attendance = ""       # live view: "", "left_early"
             was_late = False      # for schedule coloring only
             _status_lower = (ag["status"] or "").strip().lower()
-            is_offline = ("offline" in _status_lower or
-                          _status_lower in ("logged out", "loggedout",
-                                            "unavailable - logged out"))
+            _, _, _offline_set = _get_status_sets()
+            is_offline = _status_lower in _offline_set
             if sched and sched.shift_start and sched.shift_end:
                 # Left Early: agent's current status is offline/logged-out
                 # before their shift end.  The flag is live — if the next
