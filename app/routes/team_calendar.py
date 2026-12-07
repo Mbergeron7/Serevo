@@ -12,7 +12,7 @@ from app.auth import login_required, supervisor_required, get_current_user
 from app.constants import LOB_ALL_LABEL
 from app.models import (
     db, Employee, Schedule, PTOEntry, PlanningUnit, ShiftSegment,
-    org_scope_emp, org_scope_pu,
+    org_scope_emp, org_scope_pu, org_scope_by_employee,
 )
 
 log = logging.getLogger("serevo.team_calendar")
@@ -104,7 +104,7 @@ def api_data():
         }
 
     # Get PTO for the week
-    ptos = PTOEntry.query.filter(
+    ptos = org_scope_by_employee(PTOEntry.query, PTOEntry).filter(
         PTOEntry.start_date <= week_end,
         PTOEntry.end_date >= week_start,
         PTOEntry.approval_status == "approved",

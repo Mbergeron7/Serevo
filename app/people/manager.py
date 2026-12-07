@@ -352,10 +352,10 @@ def _save_accommodation_to_db(data):
         parts = emp_name.split(None, 1)
         first = parts[0] if parts else ""
         last = parts[1] if len(parts) > 1 else ""
-        emp = Employee.query.filter_by(first_name=first, last_name=last).first()
+        from app.models import org_scope_emp
+        emp = org_scope_emp().filter_by(first_name=first, last_name=last).first()
         if not emp:
-            # Try reverse (Last First)
-            emp = Employee.query.filter_by(first_name=last, last_name=first).first()
+            emp = org_scope_emp().filter_by(first_name=last, last_name=first).first()
         if not emp:
             return f"Employee '{emp_name}' not found in database"
 
@@ -427,9 +427,10 @@ def _delete_accommodation_from_db(employee_name):
         parts = emp_name.split(None, 1)
         first = parts[0] if parts else ""
         last = parts[1] if len(parts) > 1 else ""
-        emp = Employee.query.filter_by(first_name=first, last_name=last).first()
+        from app.models import org_scope_emp
+        emp = org_scope_emp().filter_by(first_name=first, last_name=last).first()
         if not emp:
-            emp = Employee.query.filter_by(first_name=last, last_name=first).first()
+            emp = org_scope_emp().filter_by(first_name=last, last_name=first).first()
         if not emp:
             return "Employee not found"
         accom = Accommodation.query.filter_by(employee_id=emp.id).first()
@@ -528,9 +529,10 @@ def _save_pto_to_db(data):
         parts = emp_name.split(None, 1)
         first = parts[0] if parts else ""
         last = parts[1] if len(parts) > 1 else ""
-        emp = Employee.query.filter_by(first_name=first, last_name=last).first()
+        from app.models import org_scope_emp
+        emp = org_scope_emp().filter_by(first_name=first, last_name=last).first()
         if not emp:
-            emp = Employee.query.filter_by(first_name=last, last_name=first).first()
+            emp = org_scope_emp().filter_by(first_name=last, last_name=first).first()
         if not emp:
             return f"Employee '{emp_name}' not found in database"
 

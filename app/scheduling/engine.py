@@ -2105,7 +2105,8 @@ def analyze_coverage(lob, date_obj, shifts, sheet=None):
                     "code": exc.code,
                 })
         # Load actual clock-in/out times for precise interval calculation
-        punches = TimeClock.query.filter_by(date=date_obj).all()
+        from app.models import org_scope_by_employee
+        punches = org_scope_by_employee(TimeClock.query, TimeClock).filter_by(date=date_obj).all()
         for p in punches:
             if p.clock_in:
                 from app.constants import to_local

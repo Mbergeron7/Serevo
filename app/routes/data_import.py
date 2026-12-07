@@ -2781,8 +2781,8 @@ def _open_employee_sheet():
         # Fall back to the Headcount data feed's sheet key
         if not sheet_key:
             try:
-                from app.models import DataFeed
-                feed = DataFeed.query.filter_by(feed_type="employees", is_active=True).first()
+                from app.models import DataFeed, org_scope
+                feed = org_scope(DataFeed.query, DataFeed).filter_by(feed_type="employees", is_active=True).first()
                 if feed and feed.sheet_key:
                     sheet_key = feed.sheet_key
                     if feed.service_account_json:

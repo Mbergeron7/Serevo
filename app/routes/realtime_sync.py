@@ -1449,7 +1449,8 @@ def run_sync(app=None):
 
         # ── Sync all active DataFeed records ──
         try:
-            feeds = DataFeed.query.filter_by(is_active=True).all()
+            from app.models import org_scope
+            feeds = org_scope(DataFeed.query, DataFeed).filter_by(is_active=True).all()
         except Exception:
             feeds = []
             log.warning("DataFeed table not available yet — falling back to AppSettings only")
@@ -1722,7 +1723,8 @@ def sync_status():
         "interval_minutes": 2,
     }
     try:
-        feeds = DataFeed.query.filter_by(is_active=True).all()
+        from app.models import org_scope, org_scope_by_pu, org_scope_by_employee
+        feeds = org_scope(DataFeed.query, DataFeed).filter_by(is_active=True).all()
         result["configured"] = bool(calls_key or agents_key or feeds)
         result["data_feeds"] = [{
             "id": f.id, "name": f.name, "type": f.feed_type,
@@ -1731,8 +1733,8 @@ def sync_status():
             "upserted": f.last_upserted, "skipped": f.last_skipped,
         } for f in feeds]
         result["db_counts"] = {
-            "interval_actuals": IntervalActual.query.count(),
-            "agent_events": AgentStatusEvent.query.count(),
+            "interval_actuals": org_scope_by_pu(IntervalActual.query, IntervalActual).count(),
+            "agent_events": org_scope_by_employee(AgentStatusEvent.query, AgentStatusEvent).count(),
         }
     except Exception:
         result["configured"] = bool(calls_key or agents_key)

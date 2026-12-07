@@ -8,7 +8,7 @@ from app.auth import login_required, supervisor_required, get_current_user
 import datetime as _dt
 from app.models import (
     db, PTOEntry, ShiftBid, ShiftPost, ShiftSwapRequest, Employee,
-    Schedule, TimeOffType,
+    Schedule, TimeOffType, org_scope_by_employee,
 )
 
 log = logging.getLogger(__name__)
@@ -120,9 +120,9 @@ def pending_counts():
         from app.demo_data import get_demo_approvals_counts
         return jsonify(success=True, **get_demo_approvals_counts())
     try:
-        pto = PTOEntry.query.filter_by(approval_status="pending").count()
-        bids = ShiftBid.query.filter_by(status="pending").count()
-        swaps = ShiftSwapRequest.query.filter(
+        pto = org_scope_by_employee(PTOEntry.query, PTOEntry).filter_by(approval_status="pending").count()
+        bids = org_scope_by_employee(ShiftBid.query, ShiftBid).filter_by(status="pending").count()
+        swaps = org_scope_by_employee(ShiftSwapRequest.query, ShiftSwapRequest).filter(
             ShiftSwapRequest.status.in_(["accepted", "pending"])
         ).count()
         return jsonify({

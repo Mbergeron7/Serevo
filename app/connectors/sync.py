@@ -258,7 +258,8 @@ def sync_schedules(connection_id, date_from, date_to, employee_ids=None):
 
     # Pre-load employee lookup by all ID fields
     emp_lookup = {}
-    for emp in Employee.query.all():
+    from app.models import org_scope_emp
+    for emp in org_scope_emp().all():
         if emp.employee_id:
             emp_lookup[str(emp.employee_id).strip()] = emp
         if emp.external_id_1:

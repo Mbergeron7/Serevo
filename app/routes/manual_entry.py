@@ -166,7 +166,8 @@ def reset_employee_sync():
     try:
         if bulk:
             # Reset ALL employees back to sheet sync
-            count = Employee.query.filter_by(manually_edited=True).update(
+            from app.models import org_scope_emp
+            count = org_scope_emp().filter_by(manually_edited=True).update(
                 {"manually_edited": False}, synchronize_session=False)
             db.session.commit()
             log.info("Bulk reset %d employees to sheet sync", count)

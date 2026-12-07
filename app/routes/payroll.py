@@ -9,7 +9,7 @@ from datetime import date, timedelta, datetime, timezone
 
 from flask import Blueprint, render_template, request, jsonify, Response
 from app.auth import login_required, supervisor_required, get_current_user
-from app.models import db, Employee, TimeClock, Schedule, PTOEntry, User, org_scope_emp, org_scope_schedule
+from app.models import db, Employee, TimeClock, Schedule, PTOEntry, User, org_scope_emp, org_scope_schedule, org_scope_by_employee
 
 log = logging.getLogger(__name__)
 payroll_bp = Blueprint("payroll", __name__, url_prefix="/payroll")
@@ -109,7 +109,7 @@ def payroll_summary():
 
     # Get all completed time entries in range
     q = (
-        TimeClock.query
+        org_scope_by_employee(TimeClock.query, TimeClock)
         .filter(TimeClock.date >= start, TimeClock.date <= end)
         .filter(TimeClock.status.in_(["completed", "edited"]))
     )
@@ -172,7 +172,7 @@ def payroll_summary():
         sched_hours[eid] = sched_hours.get(eid, 0) + hrs
 
     # Get PTO days in range
-    pto_q = PTOEntry.query.filter(
+    pto_q = org_scope_by_employee(PTOEntry.query, PTOEntry).filter(
         PTOEntry.start_date <= end,
         PTOEntry.end_date >= start,
         PTOEntry.approval_status == "approved",

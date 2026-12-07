@@ -1827,7 +1827,8 @@ def unmapped_queues():
 
     # Also get the full mapping for reference
     mappings = []
-    for cr in CallRoute.query.filter(CallRoute.is_active == True).order_by(CallRoute.route_id).all():
+    from app.models import org_scope as _os
+    for cr in _os(CallRoute.query, CallRoute).filter(CallRoute.is_active == True).order_by(CallRoute.route_id).all():
         pu = cr.planning_unit
         mappings.append({
             "route_id": cr.route_id,
@@ -1838,7 +1839,8 @@ def unmapped_queues():
     # Count calls per unmapped route
     unmapped_detail = []
     for rid in unmapped:
-        count = IntervalActual.query.filter(
+        from app.models import org_scope_by_pu as _osp
+        count = _osp(IntervalActual.query, IntervalActual).filter(
             IntervalActual.route_id == rid,
             IntervalActual.timestamp >= cutoff,
         ).count()
