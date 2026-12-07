@@ -2033,19 +2033,33 @@ function _findOOA(scheduled, actual, s_mins, e_mins) {
 
 // ═══════════ LIVE AGENTS JS ═══════════
 
-const LA_STATUS_COLORS = {
-  "Ready":"#28a745","On-call":"#1565c0","Cool-Down":"#f9a825",
-  "On Break":"#ef6c00","Lunch":"#e65100","Unavailable":"#c62828",
-  "No-Answer":"#b71c1c","Rejected":"#880e4f","Offline":"#607d8b",
-  "No-Mic":"#546e7a","ooq Meeting":"#00838f","ooq Training":"#2e7d32",
-  "ooq Coaching":"#1b5e20","ooq After Shift":"#4e342e",
-  "ooq System Issue":"#d84315","ooq Personal":"#6a1b9a",
-};
+// Status colors, classification, and limits loaded from the API
+// (populated from status_meta in the live-agents response).
+let LA_STATUS_COLORS = {};
 const LA_DEFAULT_COLOR = "#78909c";
-const LA_OVER_LIMITS = {
-  "On Break":{warn:12,over:15},"Lunch":{warn:25,over:30},"ooq Personal":{warn:8,over:10},
-};
-const LA_OFFLINE = new Set(["Offline","No-Mic"]);
+const LA_OVER_LIMITS = {};
+let LA_OFFLINE = new Set();
+let LA_PRODUCTIVE = new Set();
+
+function laLoadStatusMeta(meta) {
+  if (!meta) return;
+  LA_STATUS_COLORS = {};
+  LA_OFFLINE = new Set();
+  LA_PRODUCTIVE = new Set();
+  for (const [label, m] of Object.entries(meta)) {
+    LA_STATUS_COLORS[label] = m.color || LA_DEFAULT_COLOR;
+    if (m.activity_type === "absence" || m.activity_type === "vacation") {
+      LA_OFFLINE.add(label);
+    }
+    if (m.is_productive) {
+      LA_PRODUCTIVE.add(label);
+    }
+    // Set time limits for break-type activities
+    if (m.activity_type === "break") {
+      LA_OVER_LIMITS[label] = {warn:12, over:15};
+    }
+  }
+}
 
 let la_lastData = {};
 const la_sortState = {};
@@ -2118,8 +2132,8 @@ function laBuildCard(lob, agents, showLobTag) {
   const sorted=laSortAgents(agents,state.col,state.dir);
   const isOff=lob==="__offline__",isUn=lob==="__unscheduled__";
   const displayName=isOff?"⚫ Offline":isUn?"🔶 Unscheduled":lob;
-  const ready=agents.filter(a=>a.status==="Ready").length;
-  const oncall=agents.filter(a=>a.status==="On-call").length;
+  const ready=agents.filter(a=>LA_PRODUCTIVE.has(a.status)).length;
+  const oncall=agents.filter(a=>!LA_PRODUCTIVE.has(a.status)&&!LA_OFFLINE.has(a.status)).length;
   function arrow(c){if(state.col!==c)return " ↕";return state.dir==="asc"?" ↑":" ↓";}
 
   let rows="";
@@ -2207,6 +2221,8 @@ async function laLoadAgents(showSpinner) {
       document.getElementById("laGrid").innerHTML=`<div style="grid-column:1/-1;text-align:center;padding:40px;color:#c62828">${data.error}</div>`;return;
     }
 
+    // Load status metadata from API (colors, classification)
+    if (data.status_meta) laLoadStatusMeta(data.status_meta);
     const lobs=Object.keys(data.by_lob).sort();
     let html="";
     let statusCount={};

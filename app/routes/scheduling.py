@@ -1196,7 +1196,9 @@ def load_schedule():
 
                     if ag:
                         # Agent has activity today
-                        is_offline = ag["status"] in ("Offline", "offline")
+                        from app.realtime.actuals import _get_status_sets
+                        _, _, _off = _get_status_sets()
+                        is_offline = ag["status"].strip().lower() in _off
                         if is_offline and not is_shift_done and not is_pre_shift:
                             shift["attendance"] = "left_early"
                         elif not is_pre_shift:

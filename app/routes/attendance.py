@@ -649,6 +649,10 @@ def auto_detect():
             emp_lookup[emp.full_name.lower()] = emp.id
             if emp.employee_id:
                 emp_lookup[str(emp.employee_id).lower()] = emp.id
+            if emp.external_id_1:
+                emp_lookup[emp.external_id_1.strip().lower()] = emp.id
+            if getattr(emp, "external_id_2", None):
+                emp_lookup[emp.external_id_2.strip().lower()] = emp.id
     except Exception:
         pass
 

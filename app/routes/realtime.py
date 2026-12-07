@@ -191,9 +191,11 @@ def _parse_datetime_str(s):
     return None
 
 
-def _read_one_agent_sheet(client, sheet_key, tab_name):
+def _read_one_agent_sheet(client, sheet_key, tab_name, column_mapping=None):
     """Read one agent-status Google Sheet tab.
-    Returns list of dicts with keys: user_id, start_time, c_activity_sid."""
+    Returns list of dicts with keys: user_id, start_time, c_activity_sid.
+    column_mapping: optional dict from the feed's column_mapping config,
+    mapping canonical names to actual sheet column names."""
     doc = client.open_by_key(sheet_key)
     if tab_name:
         ws = doc.worksheet(tab_name)
@@ -204,11 +206,39 @@ def _read_one_agent_sheet(client, sheet_key, tab_name):
     if not header_row:
         return []
 
-    needed = ["user_id", "start_time", "c_activity_sid"]
+    # Build reverse mapping: canonical name → sheet column name
+    # The feed's column_mapping maps sheet_column → canonical_field,
+    # but we need canonical → sheet_column for lookup
+    custom_map = {}
+    if column_mapping:
+        try:
+            import json
+            cm = json.loads(column_mapping) if isinstance(column_mapping, str) else column_mapping
+            # cm is {canonical: sheet_col} or {sheet_col: canonical}
+            # Try to figure out which format — if values look like our canonical names, reverse it
+            canonical_names = {"user_id", "start_time", "c_activity_sid", "agent_id", "status", "timestamp"}
+            if any(v in canonical_names for v in cm.values()):
+                # {sheet_col: canonical} format — reverse it
+                custom_map = {v: k for k, v in cm.items()}
+            else:
+                custom_map = cm
+        except Exception:
+            pass
+
+    # Map canonical names to actual column names (using custom mapping or defaults)
+    needed = {
+        "user_id": custom_map.get("user_id", custom_map.get("agent_id", "user_id")),
+        "start_time": custom_map.get("start_time", custom_map.get("timestamp", "start_time")),
+        "c_activity_sid": custom_map.get("c_activity_sid", custom_map.get("status", "c_activity_sid")),
+    }
     col_map = {}
-    for col_name in needed:
-        if col_name in header_row:
-            col_map[col_name] = header_row.index(col_name) + 1
+    header_lower = {h.strip().lower(): i for i, h in enumerate(header_row)}
+    for canonical, sheet_col in needed.items():
+        # Try exact match first, then case-insensitive
+        if sheet_col in header_row:
+            col_map[canonical] = header_row.index(sheet_col) + 1
+        elif sheet_col.lower() in header_lower:
+            col_map[canonical] = header_lower[sheet_col.lower()] + 1
 
     if "start_time" not in col_map:
         all_vals = ws.get_all_values()
@@ -280,7 +310,8 @@ def _read_agent_status_sheet():
                 for feed in feeds:
                     try:
                         feed_rows = _read_one_agent_sheet(
-                            client, feed.sheet_key, feed.sheet_tab
+                            client, feed.sheet_key, feed.sheet_tab,
+                            column_mapping=feed.column_mapping
                         )
                         log.info(f"Agent status feed '{feed.name}' tab '{feed.sheet_tab or '0'}': {len(feed_rows)} rows")
                         rows.extend(feed_rows)
@@ -943,15 +974,33 @@ def _build_demo_actuals(scheduled, shift_start, shift_end, date_obj, emp_name):
 
 
 def _status_to_type(status):
-    """Map an ACD/CP status string to a timeline segment type."""
+    """Map an ACD/CP status string to a timeline segment type.
+    Uses the client's SegmentCode activity_type from the DB."""
     s = (status or "").strip().lower()
-    if s in ("available", "on call", "talking", "on-call", "oncall",
-             "ready", "inbound", "outbound", "interacting", "idle"):
+    if not s:
+        return "aux"
+    try:
+        from app.models import SegmentCode, db
+        # Try to find this status as a label in the DB
+        sc = SegmentCode.query.filter(
+            db.func.lower(SegmentCode.label) == s
+        ).first()
+        if sc:
+            at = (sc.activity_type or "presence").lower()
+            if at == "break":
+                return "break"
+            if at == "presence" and sc.is_productive:
+                return "on-call"
+            return "aux"
+    except Exception:
+        pass
+    # Fallback: use the DB-driven status sets
+    from app.realtime.actuals import _get_status_sets
+    productive, logged_in, offline = _get_status_sets()
+    if s in productive:
         return "on-call"
-    if s in ("break",):
-        return "break"
-    if s in ("lunch", "meal"):
-        return "lunch"
+    if s in logged_in:
+        return "aux"
     return "aux"
 
 
@@ -1121,8 +1170,8 @@ def _calc_adherence_pct(scheduled, actual, shift_start, shift_end):
             # Productive work (ACW, wrap-up, not-ready) during on-call
             # time counts as adherent — agent is handling calls
             in_adherence += 1
-        elif sched in ("break", "lunch") and act in ("break", "lunch"):
-            # Break and lunch are interchangeable for adherence
+        elif sched in ("break", "lunch", "meeting") and act in ("break", "lunch", "meeting", "aux"):
+            # Non-productive scheduled time: any non-productive actual counts as adherent
             in_adherence += 1
 
     return (in_adherence / total_mins) * 100
@@ -2060,7 +2109,8 @@ def api_live_agents():
             attendance = ""       # live view: "", "left_early"
             was_late = False      # for schedule coloring only
             _status_lower = (ag["status"] or "").strip().lower()
-            _, _, _offline_set = _get_status_sets()
+            from app.realtime.actuals import _get_status_sets as _gss
+            _, _, _offline_set = _gss()
             is_offline = _status_lower in _offline_set
             if sched and sched.shift_start and sched.shift_end:
                 # Left Early: agent's current status is offline/logged-out
@@ -2186,7 +2236,21 @@ def api_live_agents():
         else:
             log.debug(f"Live agents: {matched} matched, 0 unmatched")
 
-        result = {"by_lob": by_lob, "pre_shift": pre_shift}
+        # Build status metadata from DB for frontend
+        status_meta = {}
+        try:
+            from app.models import SegmentCode as _SC
+            for sc in _SC.query.filter_by(is_active=True).all():
+                meta = {
+                    "color": sc.color or "#78909c",
+                    "is_productive": sc.is_productive,
+                    "activity_type": sc.activity_type or "presence",
+                }
+                status_meta[sc.label] = meta
+        except Exception:
+            pass
+
+        result = {"by_lob": by_lob, "pre_shift": pre_shift, "status_meta": status_meta}
         with _live_agents_cache_lock:
             _live_agents_cache["result"] = (time.time(), result)
         return jsonify(result)

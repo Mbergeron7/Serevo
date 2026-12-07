@@ -2500,7 +2500,11 @@ def _import_agent_status(rows):
             skipped += 1
             continue
         if ext_id not in emp_cache:
-            emp_cache[ext_id] = Employee.query.filter_by(employee_id=ext_id).first()
+            emp_cache[ext_id] = Employee.query.filter(
+                (Employee.employee_id == ext_id) |
+                (Employee.external_id_1 == ext_id) |
+                (Employee.external_id_2 == ext_id)
+            ).first()
         emp = emp_cache[ext_id]
         if not emp:
             skipped += 1

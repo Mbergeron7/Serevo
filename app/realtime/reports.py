@@ -807,7 +807,20 @@ def efficiency_report(lobs, date_obj, user=None, sheet=None):
             # Paid hours = scheduled minus unpaid segments (lunch by default)
             unpaid = 0.0
             for seg in s.get("segments") or []:
-                if str(seg.get("type", "")).lower().startswith("lunch"):
+                # Use is_paid from the segment if available, otherwise
+                # check the SegmentCode in the DB
+                seg_paid = seg.get("is_paid")
+                if seg_paid is None:
+                    seg_type = str(seg.get("type", "")).strip().lower()
+                    try:
+                        from app.models import SegmentCode, db
+                        sc = SegmentCode.query.filter(
+                            db.func.lower(SegmentCode.label) == seg_type
+                        ).first()
+                        seg_paid = sc.is_paid if sc else True
+                    except Exception:
+                        seg_paid = True
+                if not seg_paid:
                     unpaid += float(seg.get("duration_mins") or 0) / 60
             paid_hrs = max(0.0, sched_hrs - unpaid) if unpaid else sched_hrs
 

@@ -97,13 +97,9 @@ def _get_status_sets():
     return _status_sets_cache["productive"], _status_sets_cache["logged_in"], _status_sets_cache["offline"]
 
 
-# Keep these names exported for backwards compatibility — they now
-# delegate to the cached DB-driven sets.
-@property
-def _lazy_productive():
-    return _get_status_sets()[0]
-
-PRODUCTIVE_STATUSES = set()   # populated on first use via _get_status_sets()
+# Kept for backwards compatibility — any code that imported these names
+# will get empty sets; they should use _get_status_sets() instead.
+PRODUCTIVE_STATUSES = set()
 LOGGED_IN_STATUSES = set()
 OFFLINE_STATUSES = set()
 

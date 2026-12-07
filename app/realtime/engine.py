@@ -387,12 +387,6 @@ def _get_actual_statuses(date_obj):
     return result
 
 
-# Productive statuses for efficiency calculation (matching old portal)
-_PRODUCTIVE_STATUSES = {
-    "ready", "on-call", "cool-down", "ooq training", "ooq meeting",
-    "ooq coaching", "leader on duty",
-}
-
 
 def get_adherence_snapshot(lob, date_obj=None, sheet=None):
     """

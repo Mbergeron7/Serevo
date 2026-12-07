@@ -256,10 +256,15 @@ def sync_schedules(connection_id, date_from, date_to, employee_ids=None):
     updated = 0
     skipped = 0
 
-    # Pre-load employee lookup by external ID
+    # Pre-load employee lookup by all ID fields
     emp_lookup = {}
     for emp in Employee.query.all():
-        emp_lookup[emp.employee_id] = emp
+        if emp.employee_id:
+            emp_lookup[str(emp.employee_id).strip()] = emp
+        if emp.external_id_1:
+            emp_lookup[emp.external_id_1.strip()] = emp
+        if getattr(emp, "external_id_2", None):
+            emp_lookup[emp.external_id_2.strip()] = emp
 
     for sched_data in schedules:
         ext_id = str(sched_data.get("employee_id", "")).strip()
