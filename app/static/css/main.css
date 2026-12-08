@@ -617,6 +617,43 @@ footer {
   .dashboard h1 { font-size: 1.2rem; }
 }
 
+/* ── Additional mobile polish ──────────────────────── */
+@media (max-width: 768px) {
+  /* Nav right-side elements: stack search/bell/user */
+  nav .nav-links > span[style*="margin-left:auto"] {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 0;
+    width: 100%;
+  }
+  #globalSearch input { width: 100% !important; min-width: 0 !important; }
+  #globalSearch { width: 100%; }
+  #globalSearch > div { width: 100%; }
+
+  /* Page headers: prevent overflow */
+  h1 { word-wrap: break-word; overflow-wrap: break-word; }
+
+  /* Tables: always allow horizontal scroll */
+  table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  thead, tbody, tfoot { min-width: 100%; }
+
+  /* People header: stack title + buttons */
+  .people-header { flex-direction: column; gap: 8px; }
+  .people-header > div { width: 100%; }
+
+  /* Filter bars: full width on mobile */
+  .filter-bar { gap: .5rem; }
+  .filter-bar label { flex: 1 1 calc(50% - .5rem); min-width: 120px; }
+  .filter-bar input, .filter-bar select { font-size: 16px; } /* prevent iOS zoom */
+
+  /* Connections grid: single column */
+  .connections-grid { grid-template-columns: 1fr; }
+
+  /* Stat row: allow wrapping */
+  .stat-row { flex-wrap: wrap !important; }
+  .stat-row .card, .stat-row .stat-card { min-width: 0 !important; flex: 1 1 calc(50% - 8px); }
+}
+
 /* ── Stat card value/label styling ────────────────────── */
 .stat-row .card .stat-val,
 .stat-row .stat-card .stat-val {
