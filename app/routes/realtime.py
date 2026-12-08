@@ -1209,21 +1209,44 @@ def leaderboard():
             shifts = []
             try:
                 from app.models import db, Schedule, PlanningUnit, org_scope_pu
+                from app.models import Employee, org_scope_emp
                 if lob == LOB_ALL_LABEL:
                     # All LOBs: load all saved schedules for the date
+                    # Include schedules with explicit PU AND those with null PU
+                    # where the employee belongs to an org-scoped PU
                     pu_ids = [pu.id for pu in org_scope_pu().all()]
-                    if pu_ids:
-                        rows = Schedule.query.filter(
-                            Schedule.planning_unit_id.in_(pu_ids),
-                            Schedule.schedule_date == date_obj,
-                            Schedule.status == "scheduled",
-                        ).all()
-                        shifts = [r.to_dict() for r in rows if r.shift_start]
+                    emp_ids = [e.id for e in org_scope_emp().filter(
+                        Employee.status == "Active"
+                    ).all()]
+                    rows = Schedule.query.filter(
+                        Schedule.schedule_date == date_obj,
+                        Schedule.status == "scheduled",
+                        db.or_(
+                            Schedule.planning_unit_id.in_(pu_ids) if pu_ids else db.false(),
+                            db.and_(
+                                Schedule.planning_unit_id.is_(None),
+                                Schedule.employee_id.in_(emp_ids) if emp_ids else db.false(),
+                            ),
+                        ),
+                    ).all()
+                    shifts = [r.to_dict() for r in rows if r.shift_start]
                 else:
                     pu = org_scope_pu().filter(db.func.lower(PlanningUnit.name) == lob.lower()).first()
                     if pu:
-                        rows = Schedule.query.filter_by(
-                            planning_unit_id=pu.id, schedule_date=date_obj, status="scheduled"
+                        # Get employees in this PU
+                        pu_emp_ids = [e.id for e in org_scope_emp().filter(
+                            Employee.planning_unit_id == pu.id, Employee.status == "Active"
+                        ).all()]
+                        rows = Schedule.query.filter(
+                            Schedule.schedule_date == date_obj,
+                            Schedule.status == "scheduled",
+                            db.or_(
+                                Schedule.planning_unit_id == pu.id,
+                                db.and_(
+                                    Schedule.planning_unit_id.is_(None),
+                                    Schedule.employee_id.in_(pu_emp_ids) if pu_emp_ids else db.false(),
+                                ),
+                            ),
                         ).all()
                         shifts = [r.to_dict() for r in rows if r.shift_start]
             except Exception:
