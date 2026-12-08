@@ -903,7 +903,7 @@ def _build_demo_actuals(scheduled, shift_start, shift_end, date_obj, emp_name):
     """Generate simulated actual status events with small deviations from schedule."""
     import random
     rng = random.Random(hash(emp_name) + date_obj.toordinal())
-    now = datetime.datetime.now()
+    now = to_local(datetime.datetime.now(datetime.timezone.utc))
     cur_mins = now.hour * 60 + now.minute
     s_mins = _time_to_mins(shift_start)
     e_mins = _time_to_mins(shift_end)
@@ -1123,7 +1123,7 @@ def _calc_adherence_pct(scheduled, actual, shift_start, shift_end):
       (gap before first event is not penalised — the ACD may not emit
       a status until the first call)
     """
-    now = datetime.datetime.now()
+    now = to_local(datetime.datetime.now(datetime.timezone.utc))
     cur_mins = now.hour * 60 + now.minute
     s_mins = _time_to_mins(shift_start)
     e_mins = _time_to_mins(shift_end)
