@@ -1203,6 +1203,9 @@ def leaderboard():
         user = get_current_user()
         is_demo = user and user.get("is_demo")
 
+        # DEBUG — temporary, remove after diagnosis
+        _debug = {"lob": lob, "date": str(date_obj), "is_demo": is_demo}
+
         # Get shifts from saved schedules in DB (not the live scheduling engine,
         # which is too expensive for a report and returns nothing for "All LOBs").
         if is_demo:
@@ -1296,8 +1299,7 @@ def leaderboard():
                 _debug["exception"] = str(exc)
                 log.warning("Failed to load schedules for leaderboard: %s", exc, exc_info=True)
 
-        # DEBUG — temporary, remove after diagnosis
-        _debug = {"lob": lob, "date": str(date_obj), "shift_count": len(shifts), "is_demo": is_demo}
+        _debug["shift_count"] = len(shifts)
         try:
             from app.models import db, Schedule, PlanningUnit, org_scope_pu, Employee, org_scope_emp
             _pu_ids = [p.id for p in org_scope_pu().all()]
