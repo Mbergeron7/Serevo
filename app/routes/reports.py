@@ -187,9 +187,10 @@ def summary():
         quality_count = qual_q.count()
 
         # -- Shift bids & swaps --
-        open_shifts = ShiftPost.query.filter_by(status="open").count()
-        pending_bids = ShiftBid.query.filter_by(status="pending").count()
-        pending_swaps = ShiftSwapRequest.query.filter(
+        from app.models import org_scope_by_pu
+        open_shifts = org_scope_by_pu(ShiftPost.query, ShiftPost).filter_by(status="open").count()
+        pending_bids = org_scope_by_employee(ShiftBid.query, ShiftBid).filter_by(status="pending").count()
+        pending_swaps = org_scope_by_employee(ShiftSwapRequest.query, ShiftSwapRequest).filter(
             ShiftSwapRequest.status.in_(["pending", "accepted"])
         ).count()
 

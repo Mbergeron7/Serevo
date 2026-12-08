@@ -139,7 +139,7 @@ def save_announcement():
     if is_new:
         try:
             from app.routes.notifications import notify
-            all_users = User.query.filter_by(is_active=True).all()
+            all_users = org_scope(User.query, User).filter_by(is_active=True).all()
             for u in all_users:
                 notify(
                     u.id,

@@ -989,9 +989,10 @@ def master_reset():
 
     log.info("=== MASTER RESET initiated ===")
 
+    from app.models import org_scope
     # Unlink users from employee records so employees can be deleted
     try:
-        User.query.update({User.employee_id: None})
+        org_scope(User.query, User).update({User.employee_id: None}, synchronize_session="fetch")
         db.session.flush()
     except Exception as e:
         log.warning(f"Reset: error unlinking user→employee: {e}")
@@ -1060,7 +1061,7 @@ def master_reset():
     counts = {}
     for model in tables_to_clear:
         try:
-            n = model.query.delete()
+            n = org_scope(model.query, model).delete(synchronize_session="fetch")
             counts[model.__tablename__] = n
         except Exception as e:
             log.warning(f"Reset: error clearing {model.__tablename__}: {e}")
@@ -1068,7 +1069,7 @@ def master_reset():
 
     # Clear app settings (Google Sheet key, etc.) but keep brand
     try:
-        AppSetting.query.delete()
+        org_scope(AppSetting.query, AppSetting).delete(synchronize_session="fetch")
         counts["app_settings"] = "cleared"
     except Exception as e:
         log.warning(f"Reset: error clearing app_settings: {e}")

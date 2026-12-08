@@ -68,7 +68,7 @@ def index():
     # Build analyst list for assign dropdown
     analysts = []
     if _is_wfm_analyst(user):
-        analysts = User.query.filter(
+        analysts = org_scope(User.query, User).filter(
             User.is_active == True,
             User.role.in_(["admin", "supervisor"])
         ).order_by(User.display_name).all()
@@ -972,7 +972,7 @@ def agents_by_lob():
     # 4) Last resort: user accounts
     if not emp_list:
         try:
-            users = User.query.filter_by(is_active=True).order_by(User.display_name).all()
+            users = org_scope(User.query, User).filter_by(is_active=True).order_by(User.display_name).all()
             emp_list = [{"id": u.id, "name": u.display_name, "ext_id": u.email} for u in users]
         except Exception:
             pass
@@ -999,7 +999,7 @@ def list_wfm_users():
         ]
         return jsonify(success=True, users=demo_users)
 
-    users = User.query.filter_by(is_active=True).order_by(User.display_name).all()
+    users = org_scope(User.query, User).filter_by(is_active=True).order_by(User.display_name).all()
     return jsonify(success=True, users=[{
         "id": u.id,
         "email": u.email,

@@ -124,10 +124,12 @@ def _org_pu_ids():
 
 
 def org_scope_by_employee(query, model):
-    """Filter any model with employee_id FK through Employee's org."""
+    """Filter any model with employee_id (or requester_id) FK through Employee's org."""
     emp_ids = _org_emp_ids()
     if emp_ids is not None:
-        return query.filter(model.employee_id.in_(emp_ids))
+        fk_col = getattr(model, 'employee_id', None) or getattr(model, 'requester_id', None)
+        if fk_col is not None:
+            return query.filter(fk_col.in_(emp_ids))
     return query
 
 

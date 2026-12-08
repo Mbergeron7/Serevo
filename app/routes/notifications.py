@@ -4,7 +4,7 @@ Notifications API — bell-icon dropdown for in-app alerts.
 import logging
 from flask import Blueprint, jsonify, request
 from app.auth import login_required, get_current_user
-from app.models import db, Notification
+from app.models import db, Notification, User, org_scope
 
 log = logging.getLogger(__name__)
 notif_bp = Blueprint("notifications", __name__, url_prefix="/notifications")
@@ -152,9 +152,8 @@ def audit(action, detail=None, entity_type=None, entity_id=None, user_id=None):
 
 def notify_all_admins(title, message=None, category="system", link=None):
     """Notify all admin users."""
-    from app.models import User
     try:
-        admins = User.query.filter_by(role="admin", is_active=True).all()
+        admins = org_scope(User.query, User).filter_by(role="admin", is_active=True).all()
         for u in admins:
             n = Notification(
                 user_id=u.id, category=category,
