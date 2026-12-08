@@ -1233,6 +1233,10 @@ def leaderboard():
                             ),
                         ),
                     ).all()
+                    _debug["raw_rows_allLob"] = len(rows)
+                    _debug["rows_w_shift_start"] = sum(1 for r in rows if r.shift_start)
+                    if rows:
+                        _debug["sample_row"] = {"pu_id": rows[0].planning_unit_id, "emp_id": rows[0].employee_id, "start": str(rows[0].shift_start), "status": rows[0].status}
                     shifts = [r.to_dict() for r in rows if r.shift_start]
                 else:
                     pu = org_scope_pu().filter(db.func.lower(PlanningUnit.name) == lob.lower()).first()
@@ -1254,6 +1258,7 @@ def leaderboard():
                         ).all()
                         shifts = [r.to_dict() for r in rows if r.shift_start]
             except Exception as exc:
+                _debug["exception"] = str(exc)
                 log.warning("Failed to load schedules for leaderboard: %s", exc, exc_info=True)
 
         # DEBUG — temporary, remove after diagnosis
