@@ -1253,8 +1253,32 @@ def leaderboard():
                             ),
                         ).all()
                         shifts = [r.to_dict() for r in rows if r.shift_start]
-            except Exception:
-                log.warning("Failed to load schedules for leaderboard", exc_info=True)
+            except Exception as exc:
+                log.warning("Failed to load schedules for leaderboard: %s", exc, exc_info=True)
+
+        # DEBUG — temporary, remove after diagnosis
+        _debug = {"lob": lob, "date": str(date_obj), "shift_count": len(shifts), "is_demo": is_demo}
+        try:
+            from app.models import db, Schedule, PlanningUnit, org_scope_pu, Employee, org_scope_emp
+            _pu_ids = [p.id for p in org_scope_pu().all()]
+            _emp_ids_q = org_scope_emp().filter(Employee.status == "Active")
+            _emp_count = _emp_ids_q.count()
+            _all_scheds = Schedule.query.filter(Schedule.schedule_date == date_obj).count()
+            _sched_status = Schedule.query.filter(Schedule.schedule_date == date_obj, Schedule.status == "scheduled").count()
+            _sched_w_pu = Schedule.query.filter(Schedule.schedule_date == date_obj, Schedule.planning_unit_id.isnot(None)).count()
+            _sched_null_pu = Schedule.query.filter(Schedule.schedule_date == date_obj, Schedule.planning_unit_id.is_(None)).count()
+            _distinct_statuses = db.session.query(Schedule.status).filter(Schedule.schedule_date == date_obj).distinct().all()
+            _debug.update({
+                "pu_ids": _pu_ids[:5], "pu_count": len(_pu_ids),
+                "emp_count": _emp_count,
+                "all_schedules_today": _all_scheds,
+                "scheduled_status": _sched_status,
+                "with_pu": _sched_w_pu,
+                "null_pu": _sched_null_pu,
+                "distinct_statuses": [s[0] for s in _distinct_statuses],
+            })
+        except Exception as de:
+            _debug["debug_error"] = str(de)
 
         import random
         rng = random.Random(date_obj.toordinal() + hash(lob))
@@ -1343,6 +1367,7 @@ def leaderboard():
                 "above_90_count": above_90,
                 "total_agents": len(entries),
             },
+            "_debug": _debug,
         })
 
     except Exception as e:
