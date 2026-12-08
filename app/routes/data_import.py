@@ -1670,12 +1670,12 @@ def _import_rows(upload_type, rows, uploaded_by=""):
 
 def _get_or_create_unit(name):
     """Get or create a PlanningUnit by name (LOB names are normalized)."""
-    from app.models import db, PlanningUnit
+    from app.models import db, PlanningUnit, org_scope_pu
     from app.data_source import normalize_lob
     name = normalize_lob(name.strip())
     if not name:
         return None
-    unit = PlanningUnit.query.filter_by(name=name).first()
+    unit = org_scope_pu().filter_by(name=name).first()
     if not unit:
         unit = PlanningUnit(name=name)
         db.session.add(unit)
@@ -2693,7 +2693,7 @@ def _import_contracts(rows):
 
 def _import_planning_units(rows):
     """Import or update Planning Units with optional business hours. Upserts on name."""
-    from app.models import db, PlanningUnit, PlanningUnitBusinessHours
+    from app.models import db, PlanningUnit, PlanningUnitBusinessHours, org_scope_pu
     imported, skipped = 0, 0
     errors = []
     day_pairs = [
@@ -2707,7 +2707,7 @@ def _import_planning_units(rows):
             errors.append(f"Row {i}: missing Name")
             continue
 
-        existing = PlanningUnit.query.filter_by(name=name).first()
+        existing = org_scope_pu().filter_by(name=name).first()
         pu = existing or PlanningUnit(name=name)
 
         desc = _get_val(row, "Description")
