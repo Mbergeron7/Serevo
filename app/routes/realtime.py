@@ -1268,14 +1268,20 @@ def leaderboard():
             _sched_w_pu = Schedule.query.filter(Schedule.schedule_date == date_obj, Schedule.planning_unit_id.isnot(None)).count()
             _sched_null_pu = Schedule.query.filter(Schedule.schedule_date == date_obj, Schedule.planning_unit_id.is_(None)).count()
             _distinct_statuses = db.session.query(Schedule.status).filter(Schedule.schedule_date == date_obj).distinct().all()
+            _sched_pu_ids = [r[0] for r in db.session.query(Schedule.planning_unit_id).filter(
+                Schedule.schedule_date == date_obj, Schedule.planning_unit_id.isnot(None)
+            ).distinct().all()]
+            _overlap = set(_sched_pu_ids) & set(_pu_ids)
             _debug.update({
-                "pu_ids": _pu_ids[:5], "pu_count": len(_pu_ids),
+                "pu_ids_sample": _pu_ids[:10], "pu_count": len(_pu_ids),
                 "emp_count": _emp_count,
                 "all_schedules_today": _all_scheds,
                 "scheduled_status": _sched_status,
                 "with_pu": _sched_w_pu,
                 "null_pu": _sched_null_pu,
                 "distinct_statuses": [s[0] for s in _distinct_statuses],
+                "sched_pu_ids": _sched_pu_ids[:10],
+                "overlap": list(_overlap)[:10],
             })
         except Exception as de:
             _debug["debug_error"] = str(de)
