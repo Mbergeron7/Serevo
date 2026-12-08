@@ -1237,7 +1237,26 @@ def leaderboard():
                     _debug["rows_w_shift_start"] = sum(1 for r in rows if r.shift_start)
                     if rows:
                         _debug["sample_row"] = {"pu_id": rows[0].planning_unit_id, "emp_id": rows[0].employee_id, "start": str(rows[0].shift_start), "status": rows[0].status}
-                    shifts = [r.to_dict() for r in rows if r.shift_start]
+                    for r in rows:
+                        if not r.shift_start:
+                            continue
+                        try:
+                            shifts.append(r.to_dict())
+                        except Exception as td_err:
+                            # Don't lose all shifts because one to_dict() fails
+                            _debug.setdefault("to_dict_errors", [])
+                            _debug["to_dict_errors"].append(str(td_err)[:100])
+                            emp = r.employee
+                            shifts.append({
+                                "employee": emp.full_name if emp else "",
+                                "employee_id": emp.employee_id if emp else "",
+                                "start": r.shift_start.strftime("%H:%M"),
+                                "end": r.shift_end.strftime("%H:%M") if r.shift_end else "",
+                                "type": r.shift_type or "full",
+                                "hours": r.hours or 0,
+                                "status": r.status or "scheduled",
+                                "segments": [],
+                            })
                 else:
                     pu = org_scope_pu().filter(db.func.lower(PlanningUnit.name) == lob.lower()).first()
                     if pu:
@@ -1256,7 +1275,23 @@ def leaderboard():
                                 ),
                             ),
                         ).all()
-                        shifts = [r.to_dict() for r in rows if r.shift_start]
+                        for r in rows:
+                            if not r.shift_start:
+                                continue
+                            try:
+                                shifts.append(r.to_dict())
+                            except Exception:
+                                emp = r.employee
+                                shifts.append({
+                                    "employee": emp.full_name if emp else "",
+                                    "employee_id": emp.employee_id if emp else "",
+                                    "start": r.shift_start.strftime("%H:%M"),
+                                    "end": r.shift_end.strftime("%H:%M") if r.shift_end else "",
+                                    "type": r.shift_type or "full",
+                                    "hours": r.hours or 0,
+                                    "status": r.status or "scheduled",
+                                    "segments": [],
+                                })
             except Exception as exc:
                 _debug["exception"] = str(exc)
                 log.warning("Failed to load schedules for leaderboard: %s", exc, exc_info=True)
