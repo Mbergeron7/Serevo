@@ -18,6 +18,7 @@ from datetime import datetime, date, time, timezone
 from app.models import (
     db, APIConnection, Employee, PlanningUnit,
     ForecastInterval, Schedule, ShiftSegment,
+    org_scope_emp,
 )
 from app.connectors.registry import get_connector
 
@@ -119,8 +120,8 @@ def sync_employees(connection_id):
         pu_name = emp_data.get("planning_unit", "")
         pu = _get_or_create_pu(pu_name, pu_cache) if pu_name else None
 
-        # Upsert employee by external employee_id
-        existing = Employee.query.filter_by(employee_id=ext_id).first()
+        # Upsert employee by external employee_id (org-scoped)
+        existing = org_scope_emp().filter_by(employee_id=ext_id).first()
         if existing:
             # Don't overwrite manually edited employees
             if existing.manually_edited:

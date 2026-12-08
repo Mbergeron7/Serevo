@@ -522,9 +522,9 @@ def employee_profile(emp_id):
     except (ValueError, TypeError):
         emp = None
 
-    # Fallback: look up by employee_id string
+    # Fallback: look up by employee_id string (org-scoped)
     if emp is None:
-        emp = Employee.query.filter_by(employee_id=str(emp_id)).first()
+        emp = org_scope_emp().filter_by(employee_id=str(emp_id)).first()
 
     if emp is None:
         abort(404)

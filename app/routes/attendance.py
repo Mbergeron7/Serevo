@@ -24,10 +24,10 @@ def _resolve_employee(user):
     fall back to email match."""
     eid = user.get("employee_id")
     if eid:
-        emp = Employee.query.filter_by(id=eid, status="Active").first()
+        emp = org_scope_emp().filter_by(id=eid, status="Active").first()
         if emp:
             return emp
-    return Employee.query.filter_by(email=user.get("email"), status="Active").first()
+    return org_scope_emp().filter_by(email=user.get("email"), status="Active").first()
 
 
 # ── Agent: clock in / out ─────────────────────────────────────────────
@@ -287,12 +287,12 @@ def weekly_hours():
         from app.demo_data import get_demo_weekly_hours
         return jsonify(success=True, **get_demo_weekly_hours())
 
-    emp = Employee.query.filter_by(email=user.get("email"), status="Active").first()
+    emp = org_scope_emp().filter_by(email=user.get("email"), status="Active").first()
     if not emp:
         # Try lookup by user.employee_id
         eid = user.get("employee_id")
         if eid:
-            emp = Employee.query.get(eid)
+            emp = org_scope_emp().filter_by(id=eid).first()
     if not emp:
         return jsonify(success=True, days=[], total_hours=0, employee_found=False)
 
@@ -393,7 +393,7 @@ def events_for_range():
     try:
         emp_ids = {evt.employee_id for evt in events}
         if emp_ids:
-            emps = Employee.query.filter(Employee.id.in_(emp_ids)).all()
+            emps = org_scope_emp().filter(Employee.id.in_(emp_ids)).all()
             for emp in emps:
                 emp_ext[emp.id] = emp.employee_id or str(emp.id)
     except Exception:
@@ -512,7 +512,7 @@ def save_event():
     except (ValueError, TypeError):
         return jsonify(error="Invalid date"), 400
 
-    emp = Employee.query.get(emp_id)
+    emp = org_scope_emp().filter_by(id=emp_id).first()
     if not emp:
         return jsonify(error="Employee not found"), 404
 

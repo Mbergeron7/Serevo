@@ -326,10 +326,10 @@ def get_agent_events(date_obj, user=None, sheet=None, employee_ext_ids=None):
 
 def _db_agent_events(date_obj):
     try:
-        from app.models import AgentStatusEvent
+        from app.models import AgentStatusEvent, org_scope_by_employee
         start = datetime.datetime.combine(date_obj, datetime.time.min)
         end = start + datetime.timedelta(days=1)
-        rows = AgentStatusEvent.query.filter(
+        rows = org_scope_by_employee(AgentStatusEvent.query, AgentStatusEvent).filter(
             AgentStatusEvent.start_ts < end,
             (AgentStatusEvent.end_ts.is_(None)) | (AgentStatusEvent.end_ts >= start),
         ).order_by(AgentStatusEvent.start_ts).all()

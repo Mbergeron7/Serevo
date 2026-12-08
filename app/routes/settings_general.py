@@ -752,11 +752,11 @@ def save_user():
     if role not in ("supervisor", "admin", "agent"):
         role = "supervisor"
 
-    # Resolve linked employee for any role
+    # Resolve linked employee for any role (org-scoped)
     employee_id = data.get("employee_id")
     if employee_id:
-        from app.models import Employee
-        emp = Employee.query.get(employee_id)
+        from app.models import Employee, org_scope_emp
+        emp = org_scope_emp().filter_by(id=employee_id).first()
         if not emp:
             return jsonify({"success": False, "error": "Selected employee not found"})
 
@@ -794,7 +794,7 @@ def save_user():
             return jsonify({"success": False, "error": "Password must be at least 6 characters"})
 
         # Auto-create an employee profile if no existing one was selected
-        from app.models import Employee
+        from app.models import Employee, org_scope_emp
         if not employee_id:
             display = name or email.split("@")[0].title()
             parts = display.split(None, 1)
@@ -804,7 +804,7 @@ def save_user():
             emp_id_base = email.split("@")[0].replace(".", "").replace("-", "")[:12].upper()
             emp_id_str = emp_id_base
             counter = 1
-            while Employee.query.filter_by(employee_id=emp_id_str).first():
+            while org_scope_emp().filter_by(employee_id=emp_id_str).first():
                 emp_id_str = f"{emp_id_base}{counter}"
                 counter += 1
             emp = Employee(

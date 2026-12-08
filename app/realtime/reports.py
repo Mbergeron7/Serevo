@@ -115,10 +115,24 @@ def _shifts(lob, date_obj, user, sheet=None):
         return [s for s in get_demo_schedules(date_obj)
                 if s["employee_id"] in ids and s.get("status") != "off" and s.get("start")]
     try:
-        from app.models import db, Schedule, PlanningUnit, org_scope_pu
+        from app.models import db, Schedule, PlanningUnit, Employee, org_scope_pu, org_scope_emp
         pu = org_scope_pu().filter(db.func.lower(PlanningUnit.name) == lob.lower()).first()
         if pu:
-            rows = Schedule.query.filter_by(planning_unit_id=pu.id, schedule_date=date_obj).all()
+            # Get schedules with explicit PU assignment
+            # AND schedules with null PU where the employee belongs to this PU
+            emp_ids_in_pu = [e.id for e in org_scope_emp().filter(
+                Employee.planning_unit_id == pu.id, Employee.status == "Active"
+            ).all()]
+            rows = Schedule.query.filter(
+                Schedule.schedule_date == date_obj,
+                db.or_(
+                    Schedule.planning_unit_id == pu.id,
+                    db.and_(
+                        Schedule.planning_unit_id.is_(None),
+                        Schedule.employee_id.in_(emp_ids_in_pu) if emp_ids_in_pu else db.false(),
+                    ),
+                ),
+            ).all()
             if rows:
                 return [r.to_dict() for r in rows if r.shift_start and r.status == "scheduled"]
     except Exception:
@@ -593,8 +607,8 @@ def absenteeism_report(lobs, date_obj, user=None, sheet=None, late_grace_mins=2,
     def _resolve_emp_db_id(ext_id):
         if ext_id not in _emp_id_cache:
             try:
-                from app.models import Employee
-                emp = Employee.query.filter_by(employee_id=str(ext_id)).first()
+                from app.models import Employee, org_scope_emp
+                emp = org_scope_emp().filter_by(employee_id=str(ext_id)).first()
                 _emp_id_cache[ext_id] = emp.id if emp else None
             except Exception:
                 _emp_id_cache[ext_id] = None

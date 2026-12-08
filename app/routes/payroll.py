@@ -189,9 +189,9 @@ def payroll_summary():
         days = (pe - ps).days + 1
         pto_days[eid] = pto_days.get(eid, 0) + days
 
-    # Fetch employee info
+    # Fetch employee info (org-scoped)
     all_eids = set(emp_data.keys()) | set(sched_hours.keys())
-    employees = Employee.query.filter(Employee.id.in_(all_eids)).all() if all_eids else []
+    employees = org_scope_emp().filter(Employee.id.in_(all_eids)).all() if all_eids else []
     emp_map = {e.id: e for e in employees}
 
     rows = []
@@ -280,7 +280,7 @@ def export_csv():
         emp_data[eid]["entries"] += 1
 
     all_eids = set(emp_data.keys())
-    employees = Employee.query.filter(Employee.id.in_(all_eids)).all() if all_eids else []
+    employees = org_scope_emp().filter(Employee.id.in_(all_eids)).all() if all_eids else []
     emp_map = {e.id: e for e in employees}
 
     output = io.StringIO()
@@ -379,7 +379,7 @@ def list_punches():
     user_ids = {e.edited_by for e in entries if e.edited_by}
     user_ids |= {e.approved_by for e in entries if e.approved_by}
 
-    emps = Employee.query.filter(Employee.id.in_(emp_ids)).all() if emp_ids else []
+    emps = org_scope_emp().filter(Employee.id.in_(emp_ids)).all() if emp_ids else []
     emp_map = {e.id: e for e in emps}
     users = User.query.filter(User.id.in_(user_ids)).all() if user_ids else []
     user_map = {u.id: u for u in users}

@@ -766,11 +766,11 @@ def debug_skills(emp_id_str):
 @admin_required
 def debug_employee(emp_id_str):
     """Diagnostic page: show everything we know about an employee by employee_id."""
-    from app.models import db, Employee, DataUpload, org_scope
-    emp = Employee.query.filter_by(employee_id=emp_id_str).first()
+    from app.models import db, Employee, DataUpload, org_scope, org_scope_emp
+    emp = org_scope_emp().filter_by(employee_id=emp_id_str).first()
 
     # Also try partial matches
-    partials = Employee.query.filter(
+    partials = org_scope_emp().filter(
         Employee.employee_id.ilike(f"%{emp_id_str}%")
     ).limit(10).all()
 
@@ -1572,7 +1572,7 @@ class _StreamingCsv:
 
 def _import_rows(upload_type, rows, uploaded_by=""):
     """Import parsed rows into the database. Returns result dict."""
-    from app.models import db, DataUpload, Employee, PlanningUnit
+    from app.models import db, DataUpload, Employee, PlanningUnit, org_scope_emp
     from app.models import Accommodation, PTOEntry
     from app.models import ForecastInterval, RequirementInterval
 
@@ -1634,7 +1634,7 @@ def _import_rows(upload_type, rows, uploaded_by=""):
         if upload_type == "employees" and rows:
             verify_id = _get_val(rows[0], "Employee ID")
             if verify_id:
-                verify_emp = Employee.query.filter_by(employee_id=str(verify_id)).first()
+                verify_emp = org_scope_emp().filter_by(employee_id=str(verify_id)).first()
                 if verify_emp:
                     log.info("VERIFY after commit: emp %s status=%r start_date=%r end_date=%r",
                              verify_id, verify_emp.status, verify_emp.start_date, verify_emp.end_date)
@@ -1687,7 +1687,7 @@ def _import_employees(rows):
     from app.models import (db, Employee, Contract as ContractModel,
                             EmployeeContract, EmployeePlanningUnit,
                             SkillGroup, SkillMapping,
-                            Selection, SelectionMember)
+                            Selection, SelectionMember, org_scope_emp)
     imported, skipped = 0, 0
     errors = []
 
@@ -1759,7 +1759,7 @@ def _import_employees(rows):
                or _get_val(row, "Latest Skill Name"))
         unit = _get_or_create_unit(lob) if lob else None
 
-        existing = Employee.query.filter_by(employee_id=emp_id).first()
+        existing = org_scope_emp().filter_by(employee_id=emp_id).first()
         # Skip employees that were manually edited in the UI — their data
         # is managed by the user, not the sheet sync.
         if existing and existing.manually_edited:
@@ -2154,7 +2154,7 @@ def _import_requirements(rows):
 
 
 def _import_accommodations(rows):
-    from app.models import db, Accommodation, Employee
+    from app.models import db, Accommodation, Employee, org_scope_emp
     imported, skipped = 0, 0
     errors = []
     for i, row in enumerate(rows, start=2):
@@ -2165,7 +2165,7 @@ def _import_accommodations(rows):
         parts = emp_name.split(None, 1)
         first = parts[0] if parts else ""
         last = parts[1] if len(parts) > 1 else ""
-        emp = Employee.query.filter_by(first_name=first, last_name=last).first()
+        emp = org_scope_emp().filter_by(first_name=first, last_name=last).first()
         if not emp:
             skipped += 1
             errors.append(f"Row {i}: employee '{emp_name}' not found in database")
@@ -2195,7 +2195,7 @@ def _import_accommodations(rows):
 
 
 def _import_pto(rows):
-    from app.models import db, PTOEntry, Employee
+    from app.models import db, PTOEntry, Employee, org_scope_emp
     imported, skipped = 0, 0
     errors = []
     for i, row in enumerate(rows, start=2):
@@ -2208,7 +2208,7 @@ def _import_pto(rows):
         parts = emp_name.split(None, 1)
         first = parts[0] if parts else ""
         last = parts[1] if len(parts) > 1 else ""
-        emp = Employee.query.filter_by(first_name=first, last_name=last).first()
+        emp = org_scope_emp().filter_by(first_name=first, last_name=last).first()
         if not emp:
             skipped += 1
             errors.append(f"Row {i}: employee '{emp_name}' not found")
@@ -2487,7 +2487,7 @@ def _upsert_actuals_batch(db, IntervalActual, batch):
 
 def _import_agent_status(rows):
     """Agent status periods keyed by external Employee ID."""
-    from app.models import db, Employee, AgentStatusEvent
+    from app.models import db, Employee, AgentStatusEvent, org_scope_emp
     imported, skipped = 0, 0
     errors = []
     emp_cache = {}
@@ -2500,7 +2500,7 @@ def _import_agent_status(rows):
             skipped += 1
             continue
         if ext_id not in emp_cache:
-            emp_cache[ext_id] = Employee.query.filter(
+            emp_cache[ext_id] = org_scope_emp().filter(
                 (Employee.employee_id == ext_id) |
                 (Employee.external_id_1 == ext_id) |
                 (Employee.external_id_2 == ext_id)
@@ -2825,15 +2825,15 @@ def _open_employee_sheet():
 @admin_required
 def cleanup_sentinel_dates():
     """One-time cleanup: null out 1900-01-01 (and other sentinel) dates across employees and junction tables."""
-    from app.models import db, Employee, SkillMapping, EmployeeContract, EmployeePlanningUnit
+    from app.models import db, Employee, SkillMapping, EmployeeContract, EmployeePlanningUnit, org_scope_emp
 
     sentinels = [date(1900, 1, 1), date(4000, 1, 1), date(1111, 1, 1)]
     cleared = 0
 
-    # Employee date fields
+    # Employee date fields (org-scoped)
     for attr in ["start_date", "end_date", "skill_start", "skill_end"]:
         for s in sentinels:
-            count = Employee.query.filter(getattr(Employee, attr) == s).update(
+            count = org_scope_emp().filter(getattr(Employee, attr) == s).update(
                 {attr: None}, synchronize_session=False
             )
             cleared += count

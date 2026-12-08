@@ -989,7 +989,11 @@ def _status_to_type(status):
             at = (sc.activity_type or "presence").lower()
             if at == "break":
                 return "break"
-            if at == "presence" and sc.is_productive:
+            if at == "meeting":
+                return "meeting"
+            if at in ("absence", "vacation"):
+                return "aux"
+            if sc.is_productive:
                 return "on-call"
             return "aux"
     except Exception:
@@ -1018,10 +1022,10 @@ def _build_db_actuals(employee_id, date_obj, shift_start, shift_end):
 
     # ── Try DB first ──
     try:
-        from app.models import db, AgentStatusEvent, Employee
+        from app.models import db, AgentStatusEvent, Employee, org_scope_emp
 
         # Resolve alphanumeric employee_id to integer DB id
-        emp = Employee.query.filter_by(employee_id=str(employee_id)).first()
+        emp = org_scope_emp().filter_by(employee_id=str(employee_id)).first()
         db_emp_id = emp.id if emp else None
 
         if db_emp_id:
@@ -1047,8 +1051,8 @@ def _build_db_actuals(employee_id, date_obj, shift_start, shift_end):
 
     # ── Fall back to Google Sheet agent status data ──
     try:
-        from app.models import Employee
-        emp = Employee.query.filter_by(employee_id=str(employee_id)).first() if not locals().get("emp") else emp
+        from app.models import Employee, org_scope_emp as _osc
+        emp = _osc().filter_by(employee_id=str(employee_id)).first() if not locals().get("emp") else emp
         if not emp:
             return []
 
