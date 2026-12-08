@@ -387,7 +387,9 @@ def _get_live_agents_from_sheet():
         status = _get_status_map().get(sid, "Unknown")
         by_uid.setdefault(uid, []).append({"dt": dt_est, "status": status})
 
-    # Derive current status per agent (latest event)
+    # Derive current status per agent (latest event).
+    # Also track per-system status (V1 vs V2) so agents logged into
+    # both phone systems can show both statuses simultaneously.
     agent_now = {}
     for uid, events in by_uid.items():
         events.sort(key=lambda x: x["dt"])
@@ -401,6 +403,32 @@ def _get_live_agents_from_sheet():
             e["status"].strip().lower() in _productive_set
             for e in events
         )
+
+        # Build per-system latest status (V1, V2, or unmarked)
+        by_system = {}  # system_tag → {status, dt, since}
+        for e in events:
+            s = e["status"]
+            if s.endswith(" V1"):
+                tag = "V1"
+            elif s.endswith(" V2"):
+                tag = "V2"
+            else:
+                tag = ""
+            # Always keep the latest per system
+            by_system[tag] = {"status": s, "dt": e["dt"]}
+
+        # Build statuses list: one per system the agent is on
+        statuses = []
+        for tag in sorted(by_system.keys()):
+            info = by_system[tag]
+            m = round((now_est - info["dt"]).total_seconds() / 60, 1)
+            statuses.append({
+                "system": tag or "default",
+                "status": info["status"],
+                "since": to_local(info["dt"]).strftime("%H:%M"),
+                "minutes": max(0, m),
+            })
+
         agent_now[uid] = {
             "status": last["status"],
             "current_since": to_local(last["dt"]).strftime("%H:%M"),
@@ -408,6 +436,7 @@ def _get_live_agents_from_sheet():
             "first_seen": first["dt"],  # for late detection
             "event_count": len(events),  # number of status events today
             "had_productive": had_productive,  # ever Ready/On-call today
+            "statuses": statuses,  # per-system breakdown
         }
 
     return agent_now, now_est
@@ -2247,6 +2276,7 @@ def api_live_agents():
                 "pre_shift": is_pre_shift,
                 "attendance": attendance,
                 "was_late": was_late,
+                "statuses": ag.get("statuses", []),
             }
 
             by_lob.setdefault(lob, []).append(agent)

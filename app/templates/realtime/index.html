@@ -465,7 +465,9 @@
     .la-row.la-warn .la-dur { color:#e65100; font-weight:700; }
     .la-name { font-size:.74rem; font-weight:500; flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; text-decoration:underline; text-decoration-style:dotted; }
     .la-adh { flex:0 0 100px; text-align:center; }
-    .la-badge { font-size:.62rem; font-weight:600; border-radius:10px; padding:1px 5px; color:#fff; flex:0 0 90px; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:90px; }
+    .la-badge { font-size:.62rem; font-weight:600; border-radius:10px; padding:1px 5px; color:#fff; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:110px; flex-shrink:0; }
+    .la-row .la-badge:only-of-type { flex:0 0 90px; max-width:90px; }
+    .la-row .la-badge+.la-badge { margin-left:3px; }
     .la-dur { font-size:.65rem; color:var(--text-muted); min-width:34px; text-align:right; flex-shrink:0; }
     .la-empty { padding:18px; text-align:center; color:var(--text-muted); font-size:.82rem; }
     .la-lob-tag { font-size:.65rem; color:var(--text-muted); margin-left:4px; }
@@ -2147,10 +2149,21 @@ function laBuildCard(lob, agents, showLobTag) {
     else if(isUn){adh=`<button class="la-dismiss-btn" title="Dismiss for today" onclick="event.stopPropagation();laDismissUnsched('${a.user_id}',this)">✕</button>`+(laAdherenceBadge(a)||laShiftBadge(a));}
     else{adh=laAdherenceBadge(a);}
     const lobTag=showLobTag&&a.lob?`<span class="la-lob-tag">${a.lob}</span>`:"";
+    // Build status badge(s): show one per system if agent is on multiple
+    let badgeHtml;
+    if(a.statuses && a.statuses.length>1){
+      badgeHtml=a.statuses.map(st=>{
+        const c=LA_STATUS_COLORS[st.status]||LA_DEFAULT_COLOR;
+        const sys=st.system!=='default'?`<span style="font-size:.5rem;opacity:.7;margin-left:2px">${st.system}</span>`:'';
+        return `<span class="la-badge" style="background:${c}" title="${st.status} (${st.system}) since ${st.since}">${st.status}${sys}</span>`;
+      }).join('');
+    } else {
+      badgeHtml=`<span class="la-badge" style="background:${color}">${a.status}</span>`;
+    }
     rows+=`<div class="la-row${rc?' '+rc:''}">
       <span class="la-name" title="${a.name}" data-uid="${a.user_id}" data-aname="${a.name}" data-alob="${showLobTag&&a.lob?a.lob:lob}" onclick="laOpenPanel(this)">👤 ${a.name}${lobTag}</span>
       <span class="la-adh">${adh}</span>
-      <span class="la-badge" style="background:${color}">${a.status}</span>
+      ${badgeHtml}
       <span class="la-dur">${dur}${icon}</span>
     </div>`;
   }
@@ -2237,7 +2250,10 @@ async function laLoadAgents(showSpinner) {
       const unsched=agents.filter(a=>a.not_scheduled&&!LA_OFFLINE.has(a.status));
       offline.forEach(a=>offlineAgents.push({...a,lob}));
       unsched.forEach(a=>unschedAgents.push({...a,lob}));
-      agents.forEach(a=>{statusCount[a.status]=(statusCount[a.status]||0)+1;});
+      agents.forEach(a=>{
+        if(a.statuses&&a.statuses.length>1){a.statuses.forEach(st=>{statusCount[st.status]=(statusCount[st.status]||0)+1;});}
+        else{statusCount[a.status]=(statusCount[a.status]||0)+1;}
+      });
       if(online.length>0){la_lastData[lob]=online;html+=laBuildCard(lob,online,false);}
     }
     if(unschedAgents.length>0){la_lastData["__unscheduled__"]=unschedAgents;html+=laBuildCard("__unscheduled__",unschedAgents,true);}
