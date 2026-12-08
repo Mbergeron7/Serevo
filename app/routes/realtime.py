@@ -1203,9 +1203,6 @@ def leaderboard():
         user = get_current_user()
         is_demo = user and user.get("is_demo")
 
-        # DEBUG — temporary, remove after diagnosis
-        _debug = {"lob": lob, "date": str(date_obj), "is_demo": is_demo}
-
         # Get shifts from saved schedules in DB (not the live scheduling engine,
         # which is too expensive for a report and returns nothing for "All LOBs").
         if is_demo:
@@ -1236,19 +1233,13 @@ def leaderboard():
                             ),
                         ),
                     ).all()
-                    _debug["raw_rows_allLob"] = len(rows)
-                    _debug["rows_w_shift_start"] = sum(1 for r in rows if r.shift_start)
-                    if rows:
-                        _debug["sample_row"] = {"pu_id": rows[0].planning_unit_id, "emp_id": rows[0].employee_id, "start": str(rows[0].shift_start), "status": rows[0].status}
                     for r in rows:
                         if not r.shift_start:
                             continue
                         try:
                             shifts.append(r.to_dict())
-                        except Exception as td_err:
+                        except Exception:
                             # Don't lose all shifts because one to_dict() fails
-                            _debug.setdefault("to_dict_errors", [])
-                            _debug["to_dict_errors"].append(str(td_err)[:100])
                             emp = r.employee
                             shifts.append({
                                 "employee": emp.full_name if emp else "",
@@ -1296,41 +1287,11 @@ def leaderboard():
                                     "segments": [],
                                 })
             except Exception as exc:
-                _debug["exception"] = str(exc)
                 log.warning("Failed to load schedules for leaderboard: %s", exc, exc_info=True)
-
-        _debug["shift_count"] = len(shifts)
-        try:
-            from app.models import db, Schedule, PlanningUnit, org_scope_pu, Employee, org_scope_emp
-            _pu_ids = [p.id for p in org_scope_pu().all()]
-            _emp_ids_q = org_scope_emp().filter(Employee.status == "Active")
-            _emp_count = _emp_ids_q.count()
-            _all_scheds = Schedule.query.filter(Schedule.schedule_date == date_obj).count()
-            _sched_status = Schedule.query.filter(Schedule.schedule_date == date_obj, Schedule.status == "scheduled").count()
-            _sched_w_pu = Schedule.query.filter(Schedule.schedule_date == date_obj, Schedule.planning_unit_id.isnot(None)).count()
-            _sched_null_pu = Schedule.query.filter(Schedule.schedule_date == date_obj, Schedule.planning_unit_id.is_(None)).count()
-            _distinct_statuses = db.session.query(Schedule.status).filter(Schedule.schedule_date == date_obj).distinct().all()
-            _sched_pu_ids = [r[0] for r in db.session.query(Schedule.planning_unit_id).filter(
-                Schedule.schedule_date == date_obj, Schedule.planning_unit_id.isnot(None)
-            ).distinct().all()]
-            _overlap = set(_sched_pu_ids) & set(_pu_ids)
-            _debug.update({
-                "pu_ids_sample": _pu_ids[:10], "pu_count": len(_pu_ids),
-                "emp_count": _emp_count,
-                "all_schedules_today": _all_scheds,
-                "scheduled_status": _sched_status,
-                "with_pu": _sched_w_pu,
-                "null_pu": _sched_null_pu,
-                "distinct_statuses": [s[0] for s in _distinct_statuses],
-                "sched_pu_ids": _sched_pu_ids[:10],
-                "overlap": list(_overlap)[:10],
-            })
-        except Exception as de:
-            _debug["debug_error"] = str(de)
 
         import random
         rng = random.Random(date_obj.toordinal() + hash(lob))
-        now = datetime.datetime.now()
+        now = to_local(datetime.datetime.now(datetime.timezone.utc))
         cur_mins = now.hour * 60 + now.minute
 
         entries = []
@@ -1415,7 +1376,6 @@ def leaderboard():
                 "above_90_count": above_90,
                 "total_agents": len(entries),
             },
-            "_debug": _debug,
         })
 
     except Exception as e:
