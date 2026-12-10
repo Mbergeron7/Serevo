@@ -277,13 +277,6 @@
     <div class="sub">Call volume, AHT &amp; staffing requirements • {{ year }}</div>
   </div>
   <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
-    <!-- Top-level tab toggle: Summary vs Interval -->
-    <div class="view-toggle" id="mainTabToggle">
-      <button class="vt-btn active" data-tab="summary" onclick="switchMainTab('summary',this)">📊 Summary</button>
-      <button class="vt-btn" data-tab="interval" onclick="switchMainTab('interval',this)">📋 Interval</button>
-    </div>
-    <span style="width:1px;height:20px;background:rgba(255,255,255,.25);"></span>
-    <!-- Summary sub-toggle: daily/weekly/monthly/yearly (visible only on Summary tab) -->
     <div class="view-toggle" id="viewToggle">
       <button class="vt-btn active" data-view="daily" onclick="setView('daily',this)">Daily</button>
       <button class="vt-btn" data-view="weekly" onclick="setView('weekly',this)">Weekly</button>
@@ -733,43 +726,9 @@ let forecastData = {};  // {lob: {daily, totals}}
 let _loadedYears = new Set();  // track which years we've fetched data for
 const lobActivities = {{ lob_activities | default({}) | tojson }};
 let activeLob = null;
-let currentMainTab = 'summary';  // 'summary' or 'interval'
-let currentView = 'daily';      // sub-view for summary tab
-let navAnchor = new Date();     // current navigation anchor date
-let intervalData = null;        // interval-level data for interval tab
-
-function switchMainTab(tab, btn) {
-  currentMainTab = tab;
-  document.querySelectorAll('#mainTabToggle .vt-btn').forEach(b => b.classList.remove('active'));
-  if (btn) btn.classList.add('active');
-
-  const viewToggle = document.getElementById('viewToggle');
-  const heatmapSec = document.getElementById('heatmapSection');
-  const refcToggle = document.getElementById('refcToggle');
-  const refcBody = document.getElementById('refcBody');
-  const refcAlerts = document.getElementById('refcAlertSection');
-
-  if (tab === 'interval') {
-    // Interval tab: hide summary-only controls, switch to daily/interval view
-    viewToggle.style.display = 'none';
-    if (heatmapSec) heatmapSec.style.display = 'none';
-    if (refcToggle) refcToggle.style.display = 'none';
-    if (refcBody) refcBody.style.display = 'none';
-    if (refcAlerts) refcAlerts.style.display = 'none';
-    // Force daily (interval) view
-    currentView = 'daily';
-    updateNavLabel();
-    loadIntervalData();
-  } else {
-    // Summary tab: show summary controls, default to daily aggregate
-    viewToggle.style.display = '';
-    if (refcToggle) refcToggle.style.display = '';
-    // Switch to whatever the sub-view toggle says
-    const activeBtn = document.querySelector('#viewToggle .vt-btn.active');
-    const view = activeBtn ? activeBtn.dataset.view : 'daily';
-    setView(view, activeBtn);
-  }
-}
+let currentView = 'daily';
+let navAnchor = new Date();  // current navigation anchor date
+let intervalData = null;     // interval-level data for daily view
 
 function setView(view, btn) {
   currentView = view;
@@ -785,13 +744,7 @@ function setView(view, btn) {
   document.getElementById('ahtSub').textContent = viewLabel + ' average handle time in seconds';
   document.getElementById('reqSub').textContent = viewLabel + ' agents required based on Erlang C calculation';
 
-  if (view === 'daily' && currentMainTab === 'summary') {
-    // On summary tab, 'daily' shows daily aggregates
-    intervalData = null;
-    renderCharts();
-    renderHeatmap();
-  } else if (view === 'daily') {
-    // Interval tab (shouldn't reach here, but safety)
+  if (view === 'daily') {
     loadIntervalData();
   } else {
     intervalData = null;
@@ -877,28 +830,25 @@ function getMonday(d) {
 }
 
 function navPrev() {
-  if (currentMainTab === 'interval' || currentView === 'daily') navAnchor.setDate(navAnchor.getDate() - 1);
+  if (currentView === 'daily') navAnchor.setDate(navAnchor.getDate() - 1);
   else if (currentView === 'weekly') navAnchor.setDate(navAnchor.getDate() - 7);
   else if (currentView === 'monthly') navAnchor.setMonth(navAnchor.getMonth() - 1);
   else navAnchor.setFullYear(navAnchor.getFullYear() - 1);
-  if (currentMainTab === 'interval') { updateNavLabel(); loadIntervalData(); }
-  else setView(currentView, null);
+  setView(currentView, null);
 }
 
 function navNext() {
-  if (currentMainTab === 'interval' || currentView === 'daily') navAnchor.setDate(navAnchor.getDate() + 1);
+  if (currentView === 'daily') navAnchor.setDate(navAnchor.getDate() + 1);
   else if (currentView === 'weekly') navAnchor.setDate(navAnchor.getDate() + 7);
   else if (currentView === 'monthly') navAnchor.setMonth(navAnchor.getMonth() + 1);
   else navAnchor.setFullYear(navAnchor.getFullYear() + 1);
-  if (currentMainTab === 'interval') { updateNavLabel(); loadIntervalData(); }
-  else setView(currentView, null);
+  setView(currentView, null);
 }
 
 document.getElementById('navDate').addEventListener('change', function() {
   if (this.value) {
     navAnchor = new Date(this.value + 'T12:00:00');
-    if (currentMainTab === 'interval') { updateNavLabel(); loadIntervalData(); }
-    else setView(currentView, null);
+    setView(currentView, null);
   }
 });
 
@@ -906,7 +856,7 @@ let _refreshTimer = null;
 function startAutoRefresh() {
   stopAutoRefresh();
   _refreshTimer = setInterval(() => {
-    if (currentMainTab === 'interval') loadIntervalData();
+    if (currentView === 'daily') loadIntervalData();
     else loadExistingData();
   }, 60000);  // every 60 seconds
 }
@@ -980,7 +930,7 @@ function getSelectedLobs() {
   return MSPicker.selected('fcLobPicker');
 }
 function onLobCheckChange() {
-  if (currentMainTab === 'interval') {
+  if (currentView === 'daily') {
     loadIntervalData();
   } else {
     // Check if any selected LOBs need data loaded
@@ -1184,7 +1134,7 @@ function renderDashboard() {
   updateSummaryCards();
 
   activeLob = null;
-  if (currentMainTab === 'interval') {
+  if (currentView === 'daily') {
     loadIntervalData();  // fetches interval data then renders charts
   } else {
     renderCharts();
@@ -1198,7 +1148,7 @@ function updateSummaryCards() {
   document.getElementById('summaryCards').style.display = 'grid';
 
   // Update labels based on view
-  if (currentMainTab === 'interval') {
+  if (currentView === 'daily') {
     document.getElementById('labelOffered').textContent = "Today's Actual Volume";
     document.getElementById('labelForecasted').textContent = "Today's Forecast Volume";
   } else {
@@ -1206,8 +1156,8 @@ function updateSummaryCards() {
     document.getElementById('labelForecasted').textContent = 'Total Forecasted Volume';
   }
 
-  // For interval tab with interval data, compute from intervals
-  if (currentMainTab === 'interval' && intervalData && intervalData.length) {
+  // For daily view with interval data, compute from intervals
+  if (currentView === 'daily' && intervalData && intervalData.length) {
     let totalHist = 0, totalFc = 0, totalFcMatched = 0, totalAhtW = 0, totalAhtN = 0, totalReq = 0, fcCount = 0, histCount = 0;
     let peakVol = 0, peakLabel = '';
     for (const iv of intervalData) {
@@ -1289,8 +1239,8 @@ function updateSummaryCards() {
   let histVol = 0, fcVol = 0, ahtW2 = 0, ahtOff2 = 0, req2 = 0, peak2 = 0, peakDt2 = '';
   let countLabel = '';
 
-  if (currentMainTab === 'interval' && intervalData && intervalData.length) {
-    // Interval tab — compute from intervalData
+  if (currentView === 'daily' && intervalData && intervalData.length) {
+    // Daily/intraday view — compute from intervalData (forecastData may be empty)
     for (const iv of intervalData) {
       const hOff = iv.hist_offered || 0;
       const fOff = iv.fc_offered || 0;
@@ -1326,8 +1276,8 @@ function updateSummaryCards() {
   const totalVol = histVol + fcVol;
   const aht2 = ahtOff2 > 0 ? Math.round(ahtW2 / ahtOff2) : 0;
 
-  document.getElementById('statLabelHist').textContent = currentMainTab === 'interval' ? "Today's Actual Volume" : 'Total Historical Volume';
-  document.getElementById('statLabelFc').textContent = currentMainTab === 'interval' ? "Today's Forecast Volume" : 'Total Forecasted Volume';
+  document.getElementById('statLabelHist').textContent = currentView === 'daily' ? "Today's Actual Volume" : 'Total Historical Volume';
+  document.getElementById('statLabelFc').textContent = currentView === 'daily' ? "Today's Forecast Volume" : 'Total Forecasted Volume';
   document.getElementById('statHistVol').textContent = Math.round(histVol).toLocaleString();
   document.getElementById('statFcVol').textContent = fcVol > 0 ? Math.round(fcVol).toLocaleString() : '—';
   document.getElementById('statAvgDaily').textContent = countLabel;
@@ -1416,19 +1366,19 @@ function getDailyData() {
 
 // ── Render charts ───────────────────────────────
 function renderCharts() {
-  // Interval tab → always render interval charts
-  if (currentMainTab === 'interval') {
+  // Daily view uses interval data (intraday breakdown)
+  if (currentView === 'daily') {
     if (intervalData && intervalData.length) {
       renderIntervalCharts();
       updateSummaryCards();
     } else {
+      // No interval data yet — hide chart sections but stay on daily view
       ['offeredSection','ahtSection','reqSection'].forEach(id => document.getElementById(id).style.display = 'none');
       document.getElementById('dataLegendBanner').style.display = 'none';
     }
-    return;
+    return;  // Never fall through to weekly/monthly/yearly rendering
   }
 
-  // Summary tab: all sub-views use aggregate rendering
   const daily = getDailyData();
   if (!daily.length) {
     ['offeredSection','ahtSection','reqSection'].forEach(id => document.getElementById(id).style.display = 'none');
@@ -1874,8 +1824,11 @@ function toggleHeatActivities(row) {
 
 // ── Auto-load on page ready ─────────────────────
 document.addEventListener('DOMContentLoaded', () => {
-  // Start on Summary tab with daily aggregates
-  loadExistingData();
+  if (currentView === 'daily') {
+    loadIntervalData();
+  } else {
+    loadExistingData();
+  }
   const lobs = getSelectedLobs();
   if (lobs.length) loadScenarios(lobs[0]);
   startAutoRefresh();
@@ -2324,7 +2277,7 @@ function renderRefcTable(data) {
 
 function exportForecastData() {
   const rows = [];
-  if (currentMainTab === 'interval' && intervalData && intervalData.length) {
+  if (currentView === 'daily' && intervalData && intervalData.length) {
     // Export interval-level data
     rows.push(['Time','Hist Offered','Forecast Offered','Hist AHT','Forecast AHT','Agents Required','Agents Scheduled']);
     for (const iv of intervalData) {
