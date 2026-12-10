@@ -896,7 +896,7 @@ def forecast_api_intervals():
         # Build scheduled-staffing map: how many agents are scheduled per interval
         sched_map = {}
         try:
-            from app.models import Schedule, Employee, EmployeePlanningUnit, org_scope_emp
+            from app.models import db, Schedule, Employee, EmployeePlanningUnit, org_scope_emp
             direct_emp_ids = {e.id for e in org_scope_emp().filter(
                 Employee.planning_unit_id == unit.id, Employee.status == "Active").all()}
             assigned_emp_ids = {epu.employee_id for epu in EmployeePlanningUnit.query.filter(
