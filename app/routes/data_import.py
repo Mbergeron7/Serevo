@@ -419,12 +419,14 @@ def upload_bulk_actuals():
     tmp_path = os.path.join(tempfile.gettempdir(), f"serevo_bulk_{job_id}.csv")
     file.save(tmp_path)
 
+    mode = request.form.get("mode", "replace")  # "replace" or "add"
+
     # Count rows
     with open(tmp_path, encoding="utf-8-sig") as f:
         total = sum(1 for _ in f) - 1  # minus header
 
     _import_jobs[job_id] = {"status": "ready", "path": tmp_path, "total": total,
-                            "offset": 0, "imported": 0, "skipped": 0}
+                            "offset": 0, "imported": 0, "skipped": 0, "mode": mode}
     return jsonify(success=True, job_id=job_id, total=total)
 
 
@@ -501,14 +503,41 @@ def bulk_actuals_chunk(job_id):
             }
 
     batch = list(dedup.values())
+    import_mode = job.get("mode", "replace")
+    # Also check if the chunk request body overrides mode
+    chunk_payload = request.get_json(silent=True) or {}
+    if chunk_payload.get("mode"):
+        import_mode = chunk_payload["mode"]
+
     if batch:
         try:
             stmt = pg_insert(IntervalActual.__table__).values(batch)
-            stmt = stmt.on_conflict_do_update(
-                constraint="uq_actual_unit_route_ts",
-                set_={"offered": stmt.excluded.offered, "answered": stmt.excluded.answered,
-                       "answered_within": stmt.excluded.answered_within,
-                       "aht_secs": stmt.excluded.aht_secs, "source": stmt.excluded.source})
+            if import_mode == "add":
+                # Add to existing: sum offered/answered, weighted-average AHT
+                tbl = IntervalActual.__table__
+                stmt = stmt.on_conflict_do_update(
+                    constraint="uq_actual_unit_route_ts",
+                    set_={
+                        "offered": tbl.c.offered + stmt.excluded.offered,
+                        "answered": tbl.c.answered + stmt.excluded.answered,
+                        "answered_within": tbl.c.answered_within + stmt.excluded.answered_within,
+                        # Weighted average AHT: (old_offered * old_aht + new_offered * new_aht) / total_offered
+                        "aht_secs": db.case(
+                            (tbl.c.offered + stmt.excluded.offered > 0,
+                             (tbl.c.offered * db.func.coalesce(tbl.c.aht_secs, 0) +
+                              stmt.excluded.offered * db.func.coalesce(stmt.excluded.aht_secs, 0)) /
+                             (tbl.c.offered + stmt.excluded.offered)),
+                            else_=stmt.excluded.aht_secs,
+                        ),
+                        "source": stmt.excluded.source,
+                    })
+            else:
+                # Replace existing
+                stmt = stmt.on_conflict_do_update(
+                    constraint="uq_actual_unit_route_ts",
+                    set_={"offered": stmt.excluded.offered, "answered": stmt.excluded.answered,
+                           "answered_within": stmt.excluded.answered_within,
+                           "aht_secs": stmt.excluded.aht_secs, "source": stmt.excluded.source})
             db.session.execute(stmt)
             db.session.commit()
             chunk_imported = len(batch)

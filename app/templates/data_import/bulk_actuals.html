@@ -10,6 +10,21 @@
 
   <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:1.5rem;">
     <input type="file" id="csvFile" accept=".csv" style="margin-bottom:1rem;display:block;">
+
+    <div style="margin-bottom:1rem;">
+      <label style="font-size:.82rem;font-weight:600;color:var(--text-muted);display:block;margin-bottom:6px;">Import Mode</label>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;">
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:.88rem;padding:8px 14px;border:1px solid var(--border);border-radius:6px;background:var(--bg);">
+          <input type="radio" name="importMode" value="replace" checked style="accent-color:var(--brand-accent);">
+          <span><strong>Replace</strong> — overwrites existing data for matching intervals</span>
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:.88rem;padding:8px 14px;border:1px solid var(--border);border-radius:6px;background:var(--bg);">
+          <input type="radio" name="importMode" value="add" style="accent-color:var(--brand-accent);">
+          <span><strong>Add to existing</strong> — adds volume to existing intervals (sums offered, averages AHT)</span>
+        </label>
+      </div>
+    </div>
+
     <button id="startBtn" onclick="startImport()" style="background:var(--brand-accent);color:#fff;border:none;padding:10px 24px;border-radius:6px;cursor:pointer;font-weight:600;">
       Start Import
     </button>
@@ -39,9 +54,12 @@ async function startImport() {
   document.getElementById('progress').style.display = 'block';
   document.getElementById('statusText').textContent = 'Uploading file...';
 
+  const mode = document.querySelector('input[name="importMode"]:checked').value;
+
   // Step 1: Upload
   const fd = new FormData();
   fd.append('file', file);
+  fd.append('mode', mode);
   let resp = await fetch('/data/upload/bulk-actuals', {
     method: 'POST', headers: {'X-CSRFToken': CSRF}, body: fd
   });
@@ -59,7 +77,8 @@ async function startImport() {
   // Step 2: Process chunks
   while (true) {
     resp = await fetch(`/data/upload/bulk-actuals/chunk/${jobId}`, {
-      method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRFToken': CSRF}
+      method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRFToken': CSRF},
+      body: JSON.stringify({mode})
     });
     data = await resp.json();
     if (!data.success) {
