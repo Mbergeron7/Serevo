@@ -1491,18 +1491,27 @@ def export_forecast():
         ws_daily.freeze_panes = "A2"
 
         # ══════════════════════════════════════
-        # Sheet 2: Interval Breakdown
+        # Sheet 2: Interval Breakdown (all dates in range)
         # ══════════════════════════════════════
         ws_interval = wb.create_sheet("Interval Breakdown")
-        ws_interval.append(["Time", "LOB", "Actual Offered", "Forecast Offered",
+        ws_interval.append(["Date", "Time", "LOB", "Actual Offered", "Forecast Offered",
                             "Actual AHT", "Forecast AHT", "Agents Required", "Agents Scheduled"])
-        style_header(ws_interval, 8)
+        style_header(ws_interval, 9)
 
-        # Determine which date to export intervals for
-        if interval_date_str:
-            target_date = datetime.datetime.strptime(interval_date_str[:10], "%Y-%m-%d").date()
-        else:
-            target_date = today
+        # Collect all dates that have data (from the daily summary)
+        all_export_dates = sorted(set(
+            str(r[2]) for r in ws_daily.iter_rows(min_row=2, values_only=True) if r[0]
+        )) if ws_daily.max_row > 1 else []
+        # iter_rows gives (date, lob, offered, ...) — column 0 is the date string
+        # Actually let's just collect from the daily data we already built
+        _daily_dates = set()
+        for row_idx in range(2, ws_daily.max_row + 1):
+            d_val = ws_daily.cell(row=row_idx, column=1).value
+            if d_val:
+                _daily_dates.add(str(d_val))
+        all_export_dates = sorted(_daily_dates)
+
+        from app.models import Schedule, Employee, EmployeePlanningUnit, org_scope_emp
 
         for lob_name in lobs:
             unit = org_scope_pu().filter(
@@ -1512,60 +1521,68 @@ def export_forecast():
                 continue
 
             actuals_pu_id = unit.parent_id if unit.parent_id else unit.id
-            day_start = datetime.datetime.combine(target_date, datetime.time.min)
-            day_end = datetime.datetime.combine(target_date, datetime.time.max)
 
-            # Actuals
-            actual_map = {}
-            if target_date <= today:
-                for row in IntervalActual.query.filter(
-                    IntervalActual.planning_unit_id == actuals_pu_id,
-                    IntervalActual.timestamp >= day_start,
-                    IntervalActual.timestamp <= day_end,
-                ).all():
-                    t = row.timestamp.strftime("%H:%M")
-                    off = float(row.offered or 0)
-                    aht = float(row.aht_secs or 0)
-                    if t in actual_map:
-                        prev = actual_map[t]
-                        new_off = prev["offered"] + off
-                        new_aht = (prev["offered"] * prev["aht"] + off * aht) / new_off if new_off > 0 else 0
-                        actual_map[t] = {"offered": round(new_off, 1), "aht": round(new_aht, 1)}
-                    else:
-                        actual_map[t] = {"offered": round(off, 1), "aht": round(aht, 1)}
-
-            # Forecast
-            fc_map = {}
-            for row in ForecastInterval.query.filter(
-                ForecastInterval.planning_unit_id == unit.id,
-                ForecastInterval.timestamp >= day_start,
-                ForecastInterval.timestamp <= day_end,
-            ).all():
-                t = row.timestamp.strftime("%H:%M")
-                fc_map[t] = {"offered": round(float(row.offered or 0), 1),
-                             "aht": round(float(row.aht or 0), 1)}
-
-            # Requirements
-            rq_map = {}
-            for row in RequirementInterval.query.filter(
-                RequirementInterval.planning_unit_id == unit.id,
-                RequirementInterval.timestamp >= day_start,
-                RequirementInterval.timestamp <= day_end,
-            ).all():
-                rq_map[row.timestamp.strftime("%H:%M")] = round(float(row.agents_required or 0), 1)
-
-            # Scheduled staffing
-            sched_map = {}
+            # Pre-load employee IDs for schedule lookup (once per LOB)
+            emp_ids = []
             try:
-                from app.models import Schedule, Employee, EmployeePlanningUnit, org_scope_emp
                 direct_emp_ids = {e.id for e in org_scope_emp().filter(
                     Employee.planning_unit_id == unit.id, Employee.status == "Active").all()}
                 assigned_emp_ids = {epu.employee_id for epu in EmployeePlanningUnit.query.filter(
                     EmployeePlanningUnit.planning_unit_id == unit.id).all()}
                 emp_ids = list(direct_emp_ids | assigned_emp_ids)
-                if emp_ids:
+            except Exception:
+                pass
+
+            # Bulk-load all interval data for the full date range (much faster than per-day queries)
+            all_actuals = {}  # date_str -> {time -> {offered, aht}}
+            for row in IntervalActual.query.filter(
+                IntervalActual.planning_unit_id == actuals_pu_id,
+                IntervalActual.timestamp >= start_dt,
+                IntervalActual.timestamp <= end_dt,
+            ).all():
+                d_str = row.timestamp.strftime("%Y-%m-%d")
+                t = row.timestamp.strftime("%H:%M")
+                day_map = all_actuals.setdefault(d_str, {})
+                off = float(row.offered or 0)
+                aht = float(row.aht_secs or 0)
+                if t in day_map:
+                    prev = day_map[t]
+                    new_off = prev["offered"] + off
+                    new_aht = (prev["offered"] * prev["aht"] + off * aht) / new_off if new_off > 0 else 0
+                    day_map[t] = {"offered": round(new_off, 1), "aht": round(new_aht, 1)}
+                else:
+                    day_map[t] = {"offered": round(off, 1), "aht": round(aht, 1)}
+
+            all_forecasts = {}  # date_str -> {time -> {offered, aht}}
+            for row in ForecastInterval.query.filter(
+                ForecastInterval.planning_unit_id == unit.id,
+                ForecastInterval.timestamp >= start_dt,
+                ForecastInterval.timestamp <= end_dt,
+            ).all():
+                d_str = row.timestamp.strftime("%Y-%m-%d")
+                t = row.timestamp.strftime("%H:%M")
+                all_forecasts.setdefault(d_str, {})[t] = {
+                    "offered": round(float(row.offered or 0), 1),
+                    "aht": round(float(row.aht or 0), 1),
+                }
+
+            all_requirements = {}  # date_str -> {time -> agents_required}
+            for row in RequirementInterval.query.filter(
+                RequirementInterval.planning_unit_id == unit.id,
+                RequirementInterval.timestamp >= start_dt,
+                RequirementInterval.timestamp <= end_dt,
+            ).all():
+                d_str = row.timestamp.strftime("%Y-%m-%d")
+                t = row.timestamp.strftime("%H:%M")
+                all_requirements.setdefault(d_str, {})[t] = round(float(row.agents_required or 0), 1)
+
+            # Bulk-load all schedules for the year
+            all_sched_maps = {}  # date_str -> {time -> count}
+            if emp_ids:
+                try:
                     scheds = Schedule.query.filter(
-                        Schedule.schedule_date == target_date,
+                        Schedule.schedule_date >= start_dt.date(),
+                        Schedule.schedule_date <= end_dt.date(),
                         Schedule.status == "scheduled",
                         db.or_(
                             Schedule.planning_unit_id == unit.id,
@@ -1576,39 +1593,44 @@ def export_forecast():
                     for s in scheds:
                         if not s.shift_start or not s.shift_end:
                             continue
-                        t_cur = datetime.datetime.combine(target_date, s.shift_start)
-                        t_end = datetime.datetime.combine(target_date, s.shift_end)
+                        d_str = s.schedule_date.isoformat()
+                        smap = all_sched_maps.setdefault(d_str, {})
+                        t_cur = datetime.datetime.combine(s.schedule_date, s.shift_start)
+                        t_end = datetime.datetime.combine(s.schedule_date, s.shift_end)
                         if t_end <= t_cur:
                             t_end += datetime.timedelta(days=1)
                         while t_cur < t_end:
                             slot = t_cur.strftime("%H:%M")
-                            sched_map[slot] = sched_map.get(slot, 0) + 1
+                            smap[slot] = smap.get(slot, 0) + 1
                             t_cur += datetime.timedelta(minutes=30)
-            except Exception:
-                pass
+                except Exception:
+                    pass
 
-            all_times = sorted(set(list(actual_map.keys()) + list(fc_map.keys())))
-            for t in all_times:
-                a = actual_map.get(t)
-                f = fc_map.get(t)
-                ws_interval.append([
-                    t, lob_name,
-                    a["offered"] if a else "",
-                    f["offered"] if f else "",
-                    a["aht"] if a else "",
-                    f["aht"] if f else "",
-                    rq_map.get(t, ""),
-                    sched_map.get(t, ""),
-                ])
+            # Write rows for each date
+            for d_str in all_export_dates:
+                actual_map = all_actuals.get(d_str, {})
+                fc_map = all_forecasts.get(d_str, {})
+                rq_map = all_requirements.get(d_str, {})
+                sched_map = all_sched_maps.get(d_str, {})
+
+                all_times = sorted(set(list(actual_map.keys()) + list(fc_map.keys())))
+                if not all_times:
+                    continue
+                for t in all_times:
+                    a = actual_map.get(t)
+                    f = fc_map.get(t)
+                    ws_interval.append([
+                        d_str, t, lob_name,
+                        a["offered"] if a else "",
+                        f["offered"] if f else "",
+                        a["aht"] if a else "",
+                        f["aht"] if f else "",
+                        rq_map.get(t, ""),
+                        sched_map.get(t, ""),
+                    ])
 
         auto_width(ws_interval)
         ws_interval.freeze_panes = "A2"
-
-        # Add a note about the interval date
-        ws_interval.insert_rows(1)
-        ws_interval.cell(row=1, column=1, value=f"Interval data for: {target_date.isoformat()}")
-        ws_interval.cell(row=1, column=1).font = Font(name="Arial", bold=True, size=11)
-        ws_interval.merge_cells(start_row=1, start_column=1, end_row=1, end_column=8)
 
         # Save to buffer
         buf = io.BytesIO()
