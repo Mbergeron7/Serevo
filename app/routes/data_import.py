@@ -626,11 +626,12 @@ def upload():
     job_id = uuid.uuid4().hex
     user_email = user.get("email", "")
     filename_for_log = file.filename
+    import_mode = request.form.get("import_mode", "replace")  # "replace" or "add"
 
     # Run import synchronously — background thread was not persisting changes
-    log.info("Upload started: type=%s rows=%s file=%s user=%s",
-             upload_type, row_count or "streaming", filename_for_log, user_email)
-    result = _import_rows(upload_type, rows, user_email)
+    log.info("Upload started: type=%s rows=%s file=%s user=%s mode=%s",
+             upload_type, row_count or "streaming", filename_for_log, user_email, import_mode)
+    result = _import_rows(upload_type, rows, user_email, import_mode=import_mode)
     if result.get("success"):
         log.info("Upload complete: type=%s imported=%d skipped=%d",
                  upload_type, result.get("imported", 0), result.get("skipped", 0))
@@ -1599,7 +1600,7 @@ class _StreamingCsv:
         return {h: "" for h in self._headers}
 
 
-def _import_rows(upload_type, rows, uploaded_by=""):
+def _import_rows(upload_type, rows, uploaded_by="", import_mode="replace"):
     """Import parsed rows into the database. Returns result dict."""
     from app.models import db, DataUpload, Employee, PlanningUnit, org_scope_emp
     from app.models import Accommodation, PTOEntry
@@ -1635,7 +1636,7 @@ def _import_rows(upload_type, rows, uploaded_by=""):
         elif upload_type == "pto":
             imported, skipped, errors = _import_pto(rows)
         elif upload_type == "actuals":
-            imported, skipped, errors = _import_actuals(rows)
+            imported, skipped, errors = _import_actuals(rows, import_mode=import_mode)
         elif upload_type == "agent_status":
             imported, skipped, errors = _import_agent_status(rows)
         elif upload_type == "activities":
@@ -2365,10 +2366,11 @@ def _num(v, default=0):
         return default
 
 
-def _import_actuals(rows):
+def _import_actuals(rows, import_mode="replace"):
     """Interval call actuals. Upserts on (LOB, Timestamp).
     Supports either a combined Timestamp column or separate Date + Time columns.
     Uses batch processing for large files (176K+ rows).
+    import_mode: "replace" overwrites existing, "add" sums volume to existing.
     """
     from app.models import db, IntervalActual
     from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -2446,13 +2448,13 @@ def _import_actuals(rows):
 
         if len(batch_dedup) >= BATCH_SIZE:
             _finalize_aggregated_batch(batch_dedup)
-            imported += _upsert_actuals_batch(db, IntervalActual, list(batch_dedup.values()))
+            imported += _upsert_actuals_batch(db, IntervalActual, list(batch_dedup.values()), mode=import_mode)
             batch_dedup = {}
 
     # Flush remaining
     if batch_dedup:
         _finalize_aggregated_batch(batch_dedup)
-        imported += _upsert_actuals_batch(db, IntervalActual, list(batch_dedup.values()))
+        imported += _upsert_actuals_batch(db, IntervalActual, list(batch_dedup.values()), mode=import_mode)
 
     db.session.flush()
     return imported, skipped, errors
@@ -2468,25 +2470,61 @@ def _finalize_aggregated_batch(batch_dedup):
         vals["aht_secs"] = round(aht_sum / ans, 1) if ans > 0 and aht_sum else None
 
 
-def _upsert_actuals_batch(db, IntervalActual, batch):
-    """Bulk upsert a batch of actuals rows using PostgreSQL ON CONFLICT."""
+def _upsert_actuals_batch(db, IntervalActual, batch, mode="replace"):
+    """Bulk upsert a batch of actuals rows using PostgreSQL ON CONFLICT.
+    mode='replace': overwrite existing values.
+    mode='add': sum count fields, weighted-average rate fields.
+    """
     from sqlalchemy.dialects.postgresql import insert as pg_insert
     try:
-        stmt = pg_insert(IntervalActual.__table__).values(batch)
-        stmt = stmt.on_conflict_do_update(
-            constraint="uq_actual_unit_route_ts",
-            set_={
-                "offered": stmt.excluded.offered,
-                "answered": stmt.excluded.answered,
-                "answered_within": stmt.excluded.answered_within,
-                "abandoned": stmt.excluded.abandoned,
-                "rolled": stmt.excluded.rolled,
-                "asa_secs": stmt.excluded.asa_secs,
-                "aht_secs": stmt.excluded.aht_secs,
-                "max_queued": stmt.excluded.max_queued,
-                "source": stmt.excluded.source,
-            },
-        )
+        tbl = IntervalActual.__table__
+        stmt = pg_insert(tbl).values(batch)
+        if mode == "add":
+            stmt = stmt.on_conflict_do_update(
+                constraint="uq_actual_unit_route_ts",
+                set_={
+                    "offered": tbl.c.offered + stmt.excluded.offered,
+                    "answered": tbl.c.answered + stmt.excluded.answered,
+                    "answered_within": tbl.c.answered_within + stmt.excluded.answered_within,
+                    "abandoned": tbl.c.abandoned + stmt.excluded.abandoned,
+                    "rolled": tbl.c.rolled + stmt.excluded.rolled,
+                    # Weighted-average AHT: (old_ans * old_aht + new_ans * new_aht) / total_ans
+                    "aht_secs": db.case(
+                        (tbl.c.answered + stmt.excluded.answered > 0,
+                         (tbl.c.answered * db.func.coalesce(tbl.c.aht_secs, 0) +
+                          stmt.excluded.answered * db.func.coalesce(stmt.excluded.aht_secs, 0)) /
+                         (tbl.c.answered + stmt.excluded.answered)),
+                        else_=stmt.excluded.aht_secs,
+                    ),
+                    "asa_secs": db.case(
+                        (tbl.c.answered + stmt.excluded.answered > 0,
+                         (tbl.c.answered * db.func.coalesce(tbl.c.asa_secs, 0) +
+                          stmt.excluded.answered * db.func.coalesce(stmt.excluded.asa_secs, 0)) /
+                         (tbl.c.answered + stmt.excluded.answered)),
+                        else_=stmt.excluded.asa_secs,
+                    ),
+                    "max_queued": db.func.greatest(
+                        db.func.coalesce(tbl.c.max_queued, 0),
+                        db.func.coalesce(stmt.excluded.max_queued, 0),
+                    ),
+                    "source": stmt.excluded.source,
+                },
+            )
+        else:
+            stmt = stmt.on_conflict_do_update(
+                constraint="uq_actual_unit_route_ts",
+                set_={
+                    "offered": stmt.excluded.offered,
+                    "answered": stmt.excluded.answered,
+                    "answered_within": stmt.excluded.answered_within,
+                    "abandoned": stmt.excluded.abandoned,
+                    "rolled": stmt.excluded.rolled,
+                    "asa_secs": stmt.excluded.asa_secs,
+                    "aht_secs": stmt.excluded.aht_secs,
+                    "max_queued": stmt.excluded.max_queued,
+                    "source": stmt.excluded.source,
+                },
+            )
         db.session.execute(stmt)
         db.session.commit()
         db.session.expunge_all()  # free tracked objects from memory

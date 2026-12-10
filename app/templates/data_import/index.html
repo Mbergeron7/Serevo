@@ -36,6 +36,21 @@
       <p><strong>Optional columns:</strong> <span id="optCols"></span></p>
     </div>
 
+    <!-- Import mode toggle (actuals only) -->
+    <div id="importModeGroup" class="form-group" style="display:none;">
+      <label style="font-size:.82rem;font-weight:600;margin-bottom:6px;">Import Mode</label>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:.85rem;padding:8px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg);">
+          <input type="radio" name="import_mode" value="replace" checked style="accent-color:var(--brand-accent);">
+          <span><strong>Replace</strong> — overwrite existing intervals</span>
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:.85rem;padding:8px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg);">
+          <input type="radio" name="import_mode" value="add" style="accent-color:var(--brand-accent);">
+          <span><strong>Add to existing</strong> — sum volume to existing data</span>
+        </label>
+      </div>
+    </div>
+
     <div style="display:flex; gap:.5rem;">
       <button type="submit" class="btn btn-primary" id="uploadBtn">
         Upload &amp; Import
@@ -212,6 +227,9 @@ function updateHints() {
   const t = TYPES[typeSelect.value];
   reqCols.textContent = t.required.join(', ');
   optCols.textContent = t.optional.length ? t.optional.join(', ') : '(none)';
+  // Show import mode toggle only for actuals
+  const modeGroup = document.getElementById('importModeGroup');
+  modeGroup.style.display = typeSelect.value === 'actuals' ? '' : 'none';
 }
 typeSelect.addEventListener('change', updateHints);
 updateHints();
