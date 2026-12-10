@@ -2275,52 +2275,44 @@ function renderRefcTable(data) {
   }).join('');
 }
 
-function exportForecastData() {
-  const rows = [];
-  if (currentView === 'daily' && intervalData && intervalData.length) {
-    // Export interval-level data
-    rows.push(['Time','Hist Offered','Forecast Offered','Hist AHT','Forecast AHT','Agents Required','Agents Scheduled']);
-    for (const iv of intervalData) {
-      rows.push([
-        iv.time,
-        iv.hist_offered ?? '',
-        iv.fc_offered ?? '',
-        iv.hist_aht ?? '',
-        iv.fc_aht ?? '',
-        iv.agents_required ?? '',
-        iv.agents_scheduled ?? '',
-      ]);
-    }
-    const lob = activeLob || getSelectedLobs().join('+') || 'all';
-    const dt = document.getElementById('navDate').value || 'today';
-    downloadCSV(rows, `forecast_intervals_${lob}_${dt}.csv`);
-  } else {
-    // Export daily/weekly/monthly aggregate data
-    const daily = getDailyData();
-    if (!daily.length) { alert('No data to export. Load a forecast first.'); return; }
-    rows.push(['Date','Offered','AHT (sec)','Agents Required','Historic']);
-    for (const d of daily) {
-      rows.push([
-        d.date || d.label || '',
-        Math.round(d.offered),
-        Math.round(d.aht),
-        Math.round((d.req || 0) * 10) / 10,
-        d.is_historic ? 'Yes' : 'No',
-      ]);
-    }
-    const lob = activeLob || getSelectedLobs().join('+') || 'all';
-    downloadCSV(rows, `forecast_${currentView}_${lob}_${document.getElementById('yearSelect').value}.csv`);
-  }
-}
+async function exportForecastData() {
+  const lobs = activeLob ? [activeLob] : getSelectedLobs();
+  if (!lobs.length) { alert('Select at least one LOB first.'); return; }
 
-function downloadCSV(rows, filename) {
-  const csv = rows.map(r => r.map(v => typeof v === 'string' && v.includes(',') ? `"${v}"` : v).join(',')).join('\n');
-  const blob = new Blob(['﻿' + csv], {type: 'text/csv;charset=utf-8'});
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(a.href);
+  const btn = document.getElementById('btnExport');
+  const origText = btn.innerHTML;
+  btn.innerHTML = '⏳ Exporting…';
+  btn.disabled = true;
+
+  try {
+    const sl = document.getElementById('slTarget').value;
+    const asa = document.getElementById('asaTarget').value;
+    const shrink = document.getElementById('shrinkage').value;
+    const year = document.getElementById('yearSelect').value;
+    const date = document.getElementById('navDate').value || '';
+
+    const resp = await fetch('/forecasting/export', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ lobs, year, date, service_level: sl, target_asa: asa, shrinkage: shrink }),
+    });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      alert(err.error || 'Export failed');
+      return;
+    }
+    const blob = await resp.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `forecast_${lobs.join('+')}_${year}.xlsx`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  } catch(e) {
+    alert('Export failed: ' + e.message);
+  } finally {
+    btn.innerHTML = origText;
+    btn.disabled = false;
+  }
 }
 
 function exportRefcCSV() {
