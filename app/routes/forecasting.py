@@ -893,6 +893,43 @@ def forecast_api_intervals():
         op_slots = _operating_slots(lob_s, target_date, planning_unit=unit)
         op_set = set(op_slots) if op_slots else None
 
+        # Build scheduled-staffing map: how many agents are scheduled per interval
+        sched_map = {}
+        try:
+            from app.models import Schedule, Employee, EmployeePlanningUnit, org_scope_emp
+            direct_emp_ids = {e.id for e in org_scope_emp().filter(
+                Employee.planning_unit_id == unit.id, Employee.status == "Active").all()}
+            assigned_emp_ids = {epu.employee_id for epu in EmployeePlanningUnit.query.filter(
+                EmployeePlanningUnit.planning_unit_id == unit.id).all()}
+            emp_ids_in_pu = list(direct_emp_ids | assigned_emp_ids)
+            import datetime as _dt2
+            if emp_ids_in_pu:
+                scheds = Schedule.query.filter(
+                    Schedule.schedule_date == target_date,
+                    Schedule.status == "scheduled",
+                    db.or_(
+                        Schedule.planning_unit_id == unit.id,
+                        db.and_(
+                            Schedule.planning_unit_id.is_(None),
+                            Schedule.employee_id.in_(emp_ids_in_pu),
+                        ),
+                    ),
+                ).all()
+                # Count how many agents cover each 30-min interval
+                for s in scheds:
+                    if not s.shift_start or not s.shift_end:
+                        continue
+                    t_cur = _dt2.datetime.combine(target_date, s.shift_start)
+                    t_end = _dt2.datetime.combine(target_date, s.shift_end)
+                    if t_end <= t_cur:
+                        t_end += _dt2.timedelta(days=1)  # overnight
+                    while t_cur < t_end:
+                        slot = t_cur.strftime("%H:%M")
+                        sched_map[slot] = sched_map.get(slot, 0) + 1
+                        t_cur += _dt2.timedelta(minutes=30)
+        except Exception:
+            log.warning("Could not load scheduled staffing for forecast intervals", exc_info=True)
+
         # Merge all time slots — return both historic and forecast values
         all_times = sorted(set(list(actual_map.keys()) + list(fc_map.keys())))
         intervals = []
@@ -905,6 +942,7 @@ def forecast_api_intervals():
             entry = {
                 "time": t,
                 "agents_required": rq_map.get(t, 0),
+                "agents_scheduled": sched_map.get(t, 0),
                 # Historical actuals (null when no actuals exist)
                 "hist_offered": actual["offered"] if actual else None,
                 "hist_aht": actual["aht"] if actual else None,
