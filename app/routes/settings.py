@@ -62,10 +62,11 @@ PROVIDERS = {
         "auth_types": ["oauth2"],
         "fields": ["base_url", "client_id", "client_secret", "org_id"],
     },
-    "injixo": {
-        "label": "injixo",
-        "auth_types": ["api_key", "bearer"],
-        "fields": ["base_url", "api_key"],
+    "peopleware": {
+        "label": "PeopleWare",
+        "auth_types": ["bearer"],
+        "fields": ["base_url"],
+        "help": "Base URL defaults to https://api.peopleware.com. Use Bearer token from your PeopleWare account.",
     },
     "nice": {
         "label": "NICE CXone",
