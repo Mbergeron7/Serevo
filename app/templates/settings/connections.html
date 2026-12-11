@@ -509,7 +509,10 @@
   <div class="modal" style="max-width:800px;max-height:90vh;overflow-y:auto;">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
       <h2 style="margin:0;" id="syncJobsTitle">Sync Jobs</h2>
-      <button class="btn btn-sm btn-primary" onclick="openSyncJobEditor(null)">+ Add Sync Job</button>
+      <div style="display:flex;gap:.5rem;">
+        <button class="btn btn-sm btn-primary" onclick="openSyncJobEditor(null)">+ Add Sync Job</button>
+        <button class="btn btn-sm btn-outline" onclick="closeSyncJobsModal()">Close</button>
+      </div>
     </div>
     <input type="hidden" id="sj_conn_id">
 
@@ -517,6 +520,9 @@
     <div id="syncJobsEmpty" style="display:none;text-align:center;padding:2rem;color:var(--text-muted);">
       <p>No sync jobs configured for this connection.</p>
       <p style="font-size:.85rem;">Click <strong>+ Add Sync Job</strong> to set up what data to pull and how to map it.</p>
+    </div>
+    <div style="display:flex;justify-content:flex-end;margin-top:1rem;">
+      <button class="btn btn-outline" onclick="closeSyncJobsModal()">Close</button>
     </div>
   </div>
 </div>
