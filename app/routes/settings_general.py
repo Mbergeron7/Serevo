@@ -52,9 +52,19 @@ def connections():
              "last_status": "success", "last_run": "2026-10-06 08:15", "last_error": ""},
         ])
         demo_conns = _json.dumps([
-            {"id": 1, "name": "Realtime Feed", "provider": "realtime_api",
-             "base_url": "https://api.example.com", "auth_type": "api_key",
-             "is_active": True, "last_status": "ok", "last_error": "", "last_tested": "2026-10-06 09:00"},
+            {"id": 1, "name": "PeopleWare Production", "provider": "peopleware",
+             "base_url": "https://api.peopleware.com", "auth_type": "bearer",
+             "is_active": True, "last_status": "ok", "last_error": "", "last_tested": "2026-12-11 08:30",
+             "config_json": {}},
+            {"id": 2, "name": "Salesforce CRM", "provider": "salesforce",
+             "base_url": "https://myorg.my.salesforce.com", "auth_type": "oauth2",
+             "is_active": True, "last_status": "ok", "last_error": "", "last_tested": "2026-12-10 14:00",
+             "config_json": {}},
+            {"id": 3, "name": "Snowflake Data Warehouse", "provider": "snowflake",
+             "base_url": "xy12345.us-east-1", "auth_type": "basic",
+             "is_active": False, "last_status": "untested", "last_error": "",
+             "last_tested": None,
+             "config_json": {"database": "WFM_PROD", "warehouse": "ANALYTICS_WH", "schema_name": "PUBLIC"}},
         ])
         return render_template("settings/connections.html",
             user=user, feeds=[], feeds_json=demo_feeds,

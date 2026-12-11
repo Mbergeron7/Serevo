@@ -731,7 +731,7 @@
       </ol>
 
       <h3>Admin Tools (under Admin menu)</h3>
-      <p><strong>API Integration</strong> (formerly Control Panel) — connect to external WFM APIs (e.g., Injixo/PeopleWare) to pull forecast data, requirements, and employee records. Shows connection status, cached data stats, and refresh controls. Only needed if you're importing data from an external WFM system.</p>
+      <p><strong>API Integration</strong> (formerly Control Panel) — connect to external WFM APIs (e.g., PeopleWare) to pull forecast data, requirements, and employee records. Shows connection status, cached data stats, and refresh controls. Only needed if you're importing data from an external WFM system.</p>
       <p><strong>Data Sources</strong> — configure where historical interval data comes from (Google Sheets, CSV uploads). Shows configured sources with sync/delete actions. This is a setup-once configuration for your data pipeline.</p>
 
       <h3>How Headcount Is Calculated</h3>
@@ -1693,6 +1693,89 @@
 
       <h4 style="font-size:.88rem;margin:12px 0 4px;color:var(--text-primary);">Background Processing</h4>
       <p>All API imports (forecast data, schedule data) run in the background on the {{ brand_name }} server. Once you click <em>Import from WFM</em>, the process continues independently — you can navigate away, close your browser, or even shut down your computer. The import will finish on its own. Check back later or refresh the page to see the results.</p>
+
+      <!-- Platform Connection Setup Guides -->
+      <h3>Platform Connection Setup Guides</h3>
+      <p>{{ brand_name }} supports direct connections to 30+ platforms. Go to <strong>Settings &rarr; Connections &rarr; Platform Connections</strong> and click <strong>+ Add Platform Connection</strong>. Select your platform from the dropdown — the form automatically shows the fields that platform requires.</p>
+
+      <h4 style="font-size:.88rem;margin:12px 0 4px;color:var(--text-primary);">Contact Center / WFM Platforms</h4>
+
+      <p><strong>PeopleWare</strong></p>
+      <ol style="margin:6px 0 12px 20px;font-size:.88rem;line-height:1.7;">
+        <li>Log into your PeopleWare account and navigate to <strong>Administration &rarr; API Settings</strong>.</li>
+        <li>Generate or copy your <strong>Bearer token</strong>. This is typically a Base64-encoded string.</li>
+        <li>In {{ brand_name }}, select <strong>PeopleWare</strong> from the Platform dropdown.</li>
+        <li>Base URL defaults to <code>https://api.peopleware.com</code>. Leave as-is unless your instance uses a different URL.</li>
+        <li>Paste your Bearer token and click <strong>Save Connection</strong>.</li>
+        <li>Click <strong>Test</strong> to verify the connection.</li>
+      </ol>
+      <p style="font-size:.85rem;color:var(--muted);">PeopleWare uses two API endpoints (the main API and a legacy API). {{ brand_name }} handles both automatically with a single Bearer token. Data available: forecasts, AHT, requirements, employees, planning units, contracts, and skill levels.</p>
+
+      <p><strong>NICE CXone</strong></p>
+      <ol style="margin:6px 0 12px 20px;font-size:.88rem;line-height:1.7;">
+        <li>In NICE CXone, go to <strong>Admin &rarr; API Applications</strong> and create a new application.</li>
+        <li>Copy the <strong>Client ID</strong> and <strong>Client Secret</strong>.</li>
+        <li>Note your CXone <strong>Base URL</strong> (e.g., <code>https://api-na1.niceincontact.com</code>).</li>
+        <li>In {{ brand_name }}, select <strong>NICE CXone</strong>, enter the base URL, choose <strong>OAuth2</strong>, and enter your Client ID and Secret.</li>
+        <li>Save and test the connection.</li>
+      </ol>
+
+      <p><strong>Genesys Cloud</strong></p>
+      <ol style="margin:6px 0 12px 20px;font-size:.88rem;line-height:1.7;">
+        <li>In Genesys Cloud, go to <strong>Admin &rarr; Integrations &rarr; OAuth</strong> and create a Client Credentials grant.</li>
+        <li>Copy the <strong>Client ID</strong>, <strong>Client Secret</strong>, and your <strong>Organization ID</strong>.</li>
+        <li>Note your region's API URL (e.g., <code>https://api.mypurecloud.com</code>).</li>
+        <li>In {{ brand_name }}, select <strong>Genesys Cloud</strong>, fill in all fields, and save.</li>
+      </ol>
+
+      <p><strong>Five9</strong></p>
+      <ol style="margin:6px 0 12px 20px;font-size:.88rem;line-height:1.7;">
+        <li>Five9 uses Basic Auth (username and password).</li>
+        <li>Use your Five9 admin credentials or create a dedicated API user.</li>
+        <li>Base URL is typically <code>https://api.five9.com</code>.</li>
+        <li>In {{ brand_name }}, select <strong>Five9</strong>, choose <strong>Basic Auth</strong>, and enter your credentials.</li>
+      </ol>
+
+      <p><strong>Other Contact Center Platforms</strong> (8x8, Alvaria, Amazon Connect, Avaya, Calabrio, Cisco Webex, Playvox, RingCentral, Talkdesk, Twilio Flex, Verint) — each follows a similar pattern: obtain API credentials from your platform's admin panel, select the platform in {{ brand_name }}, enter the credentials, and test.</p>
+
+      <h4 style="font-size:.88rem;margin:12px 0 4px;color:var(--text-primary);">Data Warehouses</h4>
+
+      <p><strong>Snowflake</strong></p>
+      <ol style="margin:6px 0 12px 20px;font-size:.88rem;line-height:1.7;">
+        <li>In {{ brand_name }}, select <strong>Snowflake</strong> from the Platform dropdown.</li>
+        <li>Enter your <strong>Account Identifier</strong> as the Base URL (e.g., <code>xy12345.us-east-1</code>).</li>
+        <li>Enter the <strong>Database</strong>, <strong>Warehouse</strong>, and <strong>Schema</strong> names.</li>
+        <li>Choose <strong>Basic Auth</strong> and enter your Snowflake username and password.</li>
+        <li>Save and test the connection.</li>
+      </ol>
+
+      <p><strong>Google BigQuery</strong></p>
+      <ol style="margin:6px 0 12px 20px;font-size:.88rem;line-height:1.7;">
+        <li>In Google Cloud Console, create a service account and download the JSON key file.</li>
+        <li>In {{ brand_name }}, select <strong>Google BigQuery</strong>.</li>
+        <li>Enter your <strong>Project ID</strong> and <strong>Dataset</strong> name.</li>
+        <li>Paste the contents of the JSON key file as the API Key.</li>
+      </ol>
+
+      <p><strong>Other Databases</strong> (Amazon Redshift, Databricks, MySQL, PostgreSQL, SQL Server) — enter the host and port as the Base URL, database name, and credentials.</p>
+
+      <h4 style="font-size:.88rem;margin:12px 0 4px;color:var(--text-primary);">CRM &amp; Business Platforms</h4>
+
+      <p><strong>Salesforce</strong></p>
+      <ol style="margin:6px 0 12px 20px;font-size:.88rem;line-height:1.7;">
+        <li>In Salesforce Setup, go to <strong>Apps &rarr; App Manager</strong> and create a new Connected App.</li>
+        <li>Enable OAuth, select the required scopes, and save.</li>
+        <li>Copy the <strong>Consumer Key</strong> (Client ID) and <strong>Consumer Secret</strong>.</li>
+        <li>In {{ brand_name }}, select <strong>Salesforce</strong>, enter your instance URL (e.g., <code>https://yourorg.my.salesforce.com</code>), and paste the credentials.</li>
+      </ol>
+
+      <p><strong>Other CRM/Business Platforms</strong> (HubSpot, Microsoft Dynamics 365, ServiceNow, Zendesk) — obtain API credentials from each platform's admin or developer settings and enter them in {{ brand_name }}.</p>
+
+      <h4 style="font-size:.88rem;margin:12px 0 4px;color:var(--text-primary);">HRIS / HR Platforms</h4>
+      <p><strong>ADP, BambooHR, Ceridian Dayforce, UKG (Kronos), Workday</strong> — each uses OAuth2 or API key authentication. Obtain credentials from your HR platform's admin portal, select the platform in {{ brand_name }}, and enter the connection details. These integrations can sync employee rosters, contracts, and skill data.</p>
+
+      <h4 style="font-size:.88rem;margin:12px 0 4px;color:var(--text-primary);">Cloud Storage &amp; File Sources</h4>
+      <p><strong>Amazon S3, Azure Blob Storage, Google Sheets (API), SFTP</strong> — connect to file-based data sources for automated data imports. SFTP is commonly used for flat-file exports from legacy systems.</p>
 
       <h4 style="font-size:.88rem;margin:12px 0 4px;color:var(--text-primary);">OAuth / Social Login</h4>
       <p>Enable Google and/or Microsoft sign-in so your users can log in with their existing corporate accounts instead of a separate password.</p>
