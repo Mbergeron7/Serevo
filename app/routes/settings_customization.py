@@ -719,7 +719,7 @@ def save_lob_mapping():
     dg = _demo_guard()
     if dg:
         return dg
-    from app.models import db, LobMapping, PlanningUnit
+    from app.models import db, LobMapping, PlanningUnit, org_scope_pu
     data = request.get_json(silent=True) or {}
     mid = data.get("id")
     source = (data.get("source_name") or "").strip()

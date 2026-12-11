@@ -374,6 +374,7 @@ def create_app():
     from app.routes.realtime_sync import realtime_sync_bp
     from app.routes.rosters import rosters_bp
     from app.routes.organizations import org_bp
+    from app.routes.health_full import health_full_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(dashboard_bp)
@@ -407,6 +408,7 @@ def create_app():
     app.register_blueprint(realtime_sync_bp)
     app.register_blueprint(rosters_bp)
     app.register_blueprint(org_bp)
+    app.register_blueprint(health_full_bp)
 
     # Exempt blueprints whose POST endpoints are called via fetch() with
     # JSON payloads.  CSRF tokens are unnecessary for JSON requests —
