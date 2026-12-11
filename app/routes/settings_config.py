@@ -210,29 +210,54 @@ def planning_units_delete():
         item = PlanningUnit.query.get(pu_id)
         if item:
             # Clear ALL FK references via raw SQL to avoid loading models
-            # with potentially missing columns
-            stmts = [
-                "UPDATE employees SET planning_unit_id = NULL WHERE planning_unit_id = :pid",
-                "DELETE FROM requirement_intervals WHERE planning_unit_id = :pid",
-                "DELETE FROM forecast_intervals WHERE planning_unit_id = :pid",
-                "DELETE FROM planning_unit_business_hours WHERE planning_unit_id = :pid",
-                "DELETE FROM planning_unit_activities WHERE planning_unit_id = :pid",
-                "DELETE FROM planning_unit_parameters WHERE planning_unit_id = :pid",
-                "DELETE FROM call_routes WHERE planning_unit_id = :pid",
-                "DELETE FROM interval_actuals WHERE planning_unit_id = :pid",
-                "DELETE FROM forecast_scenarios WHERE planning_unit_id = :pid",
-                "UPDATE week_time_patterns SET planning_unit_id = NULL WHERE planning_unit_id = :pid",
-                "UPDATE day_models SET planning_unit_id = NULL WHERE planning_unit_id = :pid",
-                "UPDATE contracts SET planning_unit_id = NULL WHERE planning_unit_id = :pid",
-                "UPDATE shift_sequences SET planning_unit_id = NULL WHERE planning_unit_id = :pid",
-                "UPDATE agent_status_events SET planning_unit_id = NULL WHERE planning_unit_id = :pid",
+            # with potentially missing columns.
+            # DELETE for owned data, UPDATE to NULL for shared references.
+            delete_tables = [
+                "requirement_intervals", "forecast_intervals",
+                "planning_unit_business_hours", "planning_unit_activities",
+                "planning_unit_parameters", "call_routes", "interval_actuals",
+                "forecast_scenarios", "lob_settings", "employee_planning_units",
+                "lob_mappings", "bidding_windows", "roster_groups",
             ]
-            for sql in stmts:
+            nullify_tables = [
+                "employees", "schedules", "week_time_patterns", "day_models",
+                "contracts", "shift_sequences", "agent_status_events",
+            ]
+
+            # Check which tables actually exist in the database
+            existing = set()
+            try:
+                rows = db.session.execute(db.text(
+                    "SELECT tablename FROM pg_tables WHERE schemaname = 'public'"
+                )).fetchall()
+                existing = {r[0] for r in rows}
+            except Exception:
+                db.session.rollback()
+
+            for tbl in delete_tables:
+                if tbl not in existing:
+                    continue
                 try:
-                    db.session.execute(db.text(sql), {"pid": pu_id})
+                    db.session.execute(db.text(
+                        f"DELETE FROM {tbl} WHERE planning_unit_id = :pid"
+                    ), {"pid": pu_id})
                 except Exception:
-                    pass  # table may not exist yet
-            db.session.delete(item)
+                    db.session.rollback()
+
+            for tbl in nullify_tables:
+                if tbl not in existing:
+                    continue
+                try:
+                    db.session.execute(db.text(
+                        f"UPDATE {tbl} SET planning_unit_id = NULL WHERE planning_unit_id = :pid"
+                    ), {"pid": pu_id})
+                except Exception:
+                    db.session.rollback()
+
+            # Re-fetch after possible rollbacks
+            item = PlanningUnit.query.get(pu_id)
+            if item:
+                db.session.delete(item)
             db.session.commit()
         return jsonify(success=True)
     except Exception as e:
