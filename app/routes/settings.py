@@ -298,3 +298,4 @@ from app.routes import settings_general  # noqa: F401,E402
 from app.routes import settings_customization  # noqa: F401,E402
 from app.routes import settings_scheduling  # noqa: F401,E402
 from app.routes import settings_config  # noqa: F401,E402
+from app.routes import sync_jobs  # noqa: F401,E402

@@ -995,6 +995,103 @@ class APIConnection(db.Model):
     def __repr__(self):
         return f"<APIConnection {self.name} ({self.provider})>"
 
+    sync_jobs = db.relationship("SyncJob", backref="connection", cascade="all, delete-orphan",
+                                order_by="SyncJob.created_at")
+
+
+# ═══════════════════════════════════════════════════════════════
+# SYNC JOBS (data sync configuration per platform connection)
+# ═══════════════════════════════════════════════════════════════
+
+class SyncJob(db.Model):
+    """A configured sync job for a platform connection. Each job defines
+    what data to pull (employees, forecasts, etc.), how fields map to
+    Serevo's tables, and how often to run."""
+    __tablename__ = "sync_jobs"
+
+    id              = db.Column(db.Integer, primary_key=True)
+    organization_id = db.Column(db.Integer, db.ForeignKey("organizations.id"), nullable=True, index=True)
+    connection_id   = db.Column(db.Integer, db.ForeignKey("api_connections.id"), nullable=False, index=True)
+    name            = db.Column(db.String(200), nullable=False)         # e.g. "Employee Roster Sync"
+    sync_type       = db.Column(db.String(40), nullable=False)          # employees | forecasts | aht | requirements | schedules | actuals
+    # API endpoint config (relative to connection's base_url)
+    endpoint_path   = db.Column(db.String(500), default="")             # e.g. "/v1/employees" or blank for auto
+    request_method  = db.Column(db.String(10), default="GET")
+    # Field mappings stored as JSON: {"serevo_field": {"source": "api_field", "transform": null|"lookup_table"}, ...}
+    field_mapping   = db.Column(db.Text, default="{}")
+    # Value mappings for lookups: {"planning_unit": {"Source PU Name": "Serevo LOB Name"}, ...}
+    value_mapping   = db.Column(db.Text, default="{}")
+    # Schedule
+    schedule_mode   = db.Column(db.String(20), default="manual")        # manual | hourly | daily | interval
+    schedule_interval_min = db.Column(db.Integer, default=60)           # minutes between runs (for interval mode)
+    schedule_time   = db.Column(db.String(10), default="06:00")         # HH:MM for daily mode
+    # Conflict handling
+    conflict_mode   = db.Column(db.String(20), default="replace")       # replace | merge | skip
+    # Filtering
+    filter_json     = db.Column(db.Text, default="{}")                  # e.g. {"planning_units": ["SS Sales", "PS Care"]}
+    # Status
+    is_active       = db.Column(db.Boolean, default=True)
+    last_run_at     = db.Column(db.DateTime, nullable=True)
+    last_status     = db.Column(db.String(20), default="new")           # new | running | success | error
+    last_error      = db.Column(db.Text, default="")
+    last_records    = db.Column(db.Integer, default=0)                  # records processed in last run
+    created_at      = db.Column(db.DateTime, default=_utcnow)
+    updated_at      = db.Column(db.DateTime, default=_utcnow, onupdate=_utcnow)
+
+    logs = db.relationship("SyncLog", backref="sync_job", cascade="all, delete-orphan",
+                           order_by="SyncLog.started_at.desc()")
+
+    def to_dict(self):
+        return {
+            "id": self.id, "name": self.name,
+            "connection_id": self.connection_id,
+            "sync_type": self.sync_type,
+            "endpoint_path": self.endpoint_path or "",
+            "request_method": self.request_method or "GET",
+            "field_mapping": json.loads(self.field_mapping) if self.field_mapping else {},
+            "value_mapping": json.loads(self.value_mapping) if self.value_mapping else {},
+            "schedule_mode": self.schedule_mode or "manual",
+            "schedule_interval_min": self.schedule_interval_min or 60,
+            "schedule_time": self.schedule_time or "06:00",
+            "conflict_mode": self.conflict_mode or "replace",
+            "filter_json": json.loads(self.filter_json) if self.filter_json else {},
+            "is_active": self.is_active,
+            "last_run_at": self.last_run_at.strftime("%Y-%m-%d %H:%M") if self.last_run_at else None,
+            "last_status": self.last_status,
+            "last_error": self.last_error or "",
+            "last_records": self.last_records or 0,
+        }
+
+
+class SyncLog(db.Model):
+    """Log entry for each sync job run."""
+    __tablename__ = "sync_logs"
+
+    id           = db.Column(db.Integer, primary_key=True)
+    sync_job_id  = db.Column(db.Integer, db.ForeignKey("sync_jobs.id"), nullable=False, index=True)
+    started_at   = db.Column(db.DateTime, default=_utcnow)
+    finished_at  = db.Column(db.DateTime, nullable=True)
+    status       = db.Column(db.String(20), default="running")       # running | success | error
+    records_pulled   = db.Column(db.Integer, default=0)
+    records_created  = db.Column(db.Integer, default=0)
+    records_updated  = db.Column(db.Integer, default=0)
+    records_skipped  = db.Column(db.Integer, default=0)
+    error_message    = db.Column(db.Text, default="")
+    details_json     = db.Column(db.Text, default="{}")              # extra detail (warnings, field-level issues)
+
+    def to_dict(self):
+        return {
+            "id": self.id, "sync_job_id": self.sync_job_id,
+            "started_at": self.started_at.strftime("%Y-%m-%d %H:%M:%S") if self.started_at else None,
+            "finished_at": self.finished_at.strftime("%Y-%m-%d %H:%M:%S") if self.finished_at else None,
+            "status": self.status,
+            "records_pulled": self.records_pulled,
+            "records_created": self.records_created,
+            "records_updated": self.records_updated,
+            "records_skipped": self.records_skipped,
+            "error_message": self.error_message or "",
+        }
+
 
 class DataFeed(db.Model):
     """A configured data feed — a Google Sheet or API endpoint that provides

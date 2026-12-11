@@ -163,7 +163,8 @@
       <div class="conn-actions" style="display:flex;gap:.5rem;margin-top:.75rem;flex-wrap:wrap;">
         <button class="btn btn-sm btn-outline" onclick="testConn({{ c.id }})">Test</button>
         <button class="btn btn-sm btn-outline" onclick="editConn({{ c.id }})">Edit</button>
-        <button class="btn btn-sm btn-outline" onclick="syncConn({{ c.id }})">Sync</button>
+        <button class="btn btn-sm btn-primary" onclick="openSyncJobs({{ c.id }}, '{{ c.name }}')">Sync Jobs</button>
+        <button class="btn btn-sm btn-outline" onclick="syncConn({{ c.id }})">Quick Sync</button>
         <button class="btn btn-sm btn-outline" onclick="toggleConn({{ c.id }})">
           {{ 'Enable' if not c.is_active else 'Disable' }}
         </button>
@@ -498,6 +499,111 @@
       <button class="btn btn-primary" onclick="runSync()" id="syncGoBtn">Run Sync</button>
     </div>
     <div id="syncResult" style="margin-top:.75rem;font-size:.85rem;"></div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- SYNC JOBS MODAL                                             -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div id="syncJobsModal" class="modal-overlay" style="display:none;" onclick="if(event.target===this)closeSyncJobsModal()">
+  <div class="modal" style="max-width:800px;max-height:90vh;overflow-y:auto;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
+      <h2 style="margin:0;" id="syncJobsTitle">Sync Jobs</h2>
+      <button class="btn btn-sm btn-primary" onclick="openSyncJobEditor(null)">+ Add Sync Job</button>
+    </div>
+    <input type="hidden" id="sj_conn_id">
+
+    <div id="syncJobsList"></div>
+    <div id="syncJobsEmpty" style="display:none;text-align:center;padding:2rem;color:var(--text-muted);">
+      <p>No sync jobs configured for this connection.</p>
+      <p style="font-size:.85rem;">Click <strong>+ Add Sync Job</strong> to set up what data to pull and how to map it.</p>
+    </div>
+  </div>
+</div>
+
+<!-- SYNC JOB EDITOR MODAL -->
+<div id="syncJobEditorModal" class="modal-overlay" style="display:none;" onclick="if(event.target===this)closeSyncJobEditor()">
+  <div class="modal" style="max-width:700px;max-height:90vh;overflow-y:auto;">
+    <h2 id="sjEditorTitle">Add Sync Job</h2>
+    <form id="sjForm" onsubmit="return saveSyncJob(event)">
+      <input type="hidden" id="sj_id" value="">
+      <input type="hidden" id="sj_editor_conn_id" value="">
+
+      <div class="form-group">
+        <label for="sj_name">Job Name</label>
+        <input type="text" class="form-input" id="sj_name" required placeholder="e.g. Employee Roster Sync">
+      </div>
+
+      <div class="form-group">
+        <label for="sj_sync_type">Data Type</label>
+        <select class="form-input" id="sj_sync_type" onchange="updateSyncTypeFields()">
+          <option value="employees">Employees / Roster</option>
+          <option value="forecasts">Forecasts (Offered Volume)</option>
+          <option value="aht">Average Handle Time (AHT)</option>
+          <option value="requirements">Staffing Requirements</option>
+          <option value="schedules">Schedules</option>
+          <option value="actuals">Call Actuals (Historical Volumes)</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="sj_endpoint">API Endpoint Path <span style="font-size:.75rem;color:var(--text-muted);">(relative to connection base URL, or blank for auto)</span></label>
+        <input type="text" class="form-input" id="sj_endpoint" placeholder="e.g. /v1/employees">
+      </div>
+
+      <div style="display:flex;gap:1rem;flex-wrap:wrap;">
+        <div class="form-group" style="flex:1;min-width:140px;">
+          <label for="sj_schedule_mode">Schedule</label>
+          <select class="form-input" id="sj_schedule_mode" onchange="toggleScheduleFields()">
+            <option value="manual">Manual Only</option>
+            <option value="interval">Every X Minutes</option>
+            <option value="hourly">Hourly</option>
+            <option value="daily">Daily</option>
+          </select>
+        </div>
+        <div class="form-group" style="flex:1;min-width:100px;" id="sj_interval_group" style="display:none;">
+          <label for="sj_interval_min">Interval (minutes)</label>
+          <input type="number" class="form-input" id="sj_interval_min" value="60" min="5" max="1440">
+        </div>
+        <div class="form-group" style="flex:1;min-width:100px;" id="sj_time_group" style="display:none;">
+          <label for="sj_schedule_time">Run At</label>
+          <input type="time" class="form-input" id="sj_schedule_time" value="06:00">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="sj_conflict_mode">When Records Already Exist</label>
+        <select class="form-input" id="sj_conflict_mode">
+          <option value="replace">Replace — overwrite existing records</option>
+          <option value="merge">Merge — update only non-empty fields</option>
+          <option value="skip">Skip — keep existing, add new only</option>
+        </select>
+      </div>
+
+      <!-- FIELD MAPPING SECTION -->
+      <div style="margin-top:1.5rem;">
+        <h3 style="margin:0 0 .75rem;font-size:1rem;">Field Mapping</h3>
+        <p style="font-size:.82rem;color:var(--text-muted);margin-bottom:.75rem;">
+          Map fields from the external API to Serevo's data structure. Enter the source API field name (or JSON path) for each Serevo field.
+        </p>
+        <div id="sjFieldMappings"></div>
+      </div>
+
+      <!-- VALUE MAPPING SECTION -->
+      <div style="margin-top:1.5rem;">
+        <h3 style="margin:0 0 .75rem;font-size:1rem;">Value Mapping <span style="font-size:.8rem;font-weight:normal;color:var(--text-muted);">(optional)</span></h3>
+        <p style="font-size:.82rem;color:var(--text-muted);margin-bottom:.75rem;">
+          Translate values from the source system to Serevo. For example, map external planning unit names to your LOBs, or status codes to Active/Inactive/LOA.
+        </p>
+        <div id="sjValueMappings"></div>
+        <button type="button" class="btn btn-sm btn-outline" onclick="addValueMappingGroup()" style="margin-top:.5rem;">+ Add Value Mapping</button>
+      </div>
+
+      <div style="display:flex;gap:.75rem;justify-content:flex-end;margin-top:1.5rem;">
+        <button type="button" class="btn btn-outline" onclick="closeSyncJobEditor()">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="sjSaveBtn">Save Sync Job</button>
+      </div>
+    </form>
   </div>
 </div>
 
@@ -1004,6 +1110,310 @@ async function clearGlobalSA() {
     });
     location.reload();
   } catch(err) { alert('Network error'); }
+}
+
+// ═══════════════════════════════════════════════════════════
+// SYNC JOBS
+// ═══════════════════════════════════════════════════════════
+let SJ_TYPES = {};
+let SJ_CURRENT_CONN_ID = null;
+
+async function loadSyncTypes() {
+  if (Object.keys(SJ_TYPES).length) return;
+  try {
+    const r = await fetch('/settings/sync-jobs/types', {headers: {'X-CSRFToken': csrf}});
+    const d = await r.json();
+    if (d.success) SJ_TYPES = d.types;
+  } catch(e) {}
+}
+
+async function openSyncJobs(connId, connName) {
+  SJ_CURRENT_CONN_ID = connId;
+  document.getElementById('sj_conn_id').value = connId;
+  document.getElementById('syncJobsTitle').textContent = `Sync Jobs — ${connName}`;
+  document.getElementById('syncJobsModal').style.display = 'flex';
+  await loadSyncTypes();
+  await refreshSyncJobsList(connId);
+}
+
+function closeSyncJobsModal() {
+  document.getElementById('syncJobsModal').style.display = 'none';
+}
+
+async function refreshSyncJobsList(connId) {
+  const listEl = document.getElementById('syncJobsList');
+  const emptyEl = document.getElementById('syncJobsEmpty');
+  listEl.innerHTML = '<p style="color:var(--text-muted);font-size:.85rem;">Loading...</p>';
+  try {
+    const r = await fetch(`/settings/sync-jobs/list?connection_id=${connId}`, {headers: {'X-CSRFToken': csrf}});
+    const d = await r.json();
+    if (!d.success || !d.jobs.length) {
+      listEl.innerHTML = '';
+      emptyEl.style.display = 'block';
+      return;
+    }
+    emptyEl.style.display = 'none';
+    const typeLabels = {employees:'Employees',forecasts:'Forecasts',aht:'AHT',requirements:'Requirements',schedules:'Schedules',actuals:'Actuals'};
+    const schedLabels = {manual:'Manual',interval:'Interval',hourly:'Hourly',daily:'Daily'};
+    const statusColors = {new:'#9ca3af',running:'#3b82f6',success:'#22c55e',error:'#ef4444'};
+    listEl.innerHTML = d.jobs.map(j => `
+      <div class="card" style="margin-bottom:.75rem;padding:1rem;">
+        <div style="display:flex;justify-content:space-between;align-items:start;flex-wrap:wrap;gap:.5rem;">
+          <div>
+            <strong>${j.name}</strong>
+            <span class="provider-badge" style="margin-left:.5rem;">${typeLabels[j.sync_type]||j.sync_type}</span>
+            ${!j.is_active ? '<span style="font-size:.75rem;color:#9ca3af;">(disabled)</span>' : ''}
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${statusColors[j.last_status]||'#9ca3af'};"></span>
+            <span style="font-size:.8rem;color:var(--text-muted);">${j.last_status}${j.last_records ? ' · '+j.last_records+' records' : ''}</span>
+          </div>
+        </div>
+        <div style="font-size:.8rem;color:var(--text-muted);margin-top:4px;">
+          Schedule: ${schedLabels[j.schedule_mode]||j.schedule_mode}${j.schedule_mode==='interval' ? ' (every '+j.schedule_interval_min+'min)' : ''}${j.schedule_mode==='daily' ? ' at '+j.schedule_time : ''}
+          ${j.last_run_at ? ' · Last run: '+j.last_run_at : ''}
+          · Conflict: ${j.conflict_mode}
+          · ${Object.keys(j.field_mapping||{}).length} field(s) mapped
+        </div>
+        <div style="display:flex;gap:.5rem;margin-top:.75rem;flex-wrap:wrap;">
+          <button class="btn btn-sm btn-primary" onclick="runSyncJob(${j.id})">▶ Run Now</button>
+          <button class="btn btn-sm btn-outline" onclick="openSyncJobEditor(${j.id})">Edit</button>
+          <button class="btn btn-sm btn-outline" onclick="viewSyncLogs(${j.id})">Logs</button>
+          <button class="btn btn-sm btn-outline" onclick="toggleSyncJob(${j.id})">${j.is_active ? 'Disable' : 'Enable'}</button>
+          <button class="btn btn-sm btn-danger" onclick="deleteSyncJob(${j.id}, '${j.name.replace(/'/g,"\\'")}')">Delete</button>
+        </div>
+      </div>
+    `).join('');
+  } catch(e) {
+    listEl.innerHTML = '<p style="color:#ef4444;">Failed to load sync jobs.</p>';
+  }
+}
+
+// ── Sync Job Editor ──
+let SJ_EDITING = null;
+
+async function openSyncJobEditor(jobId) {
+  await loadSyncTypes();
+  document.getElementById('sjEditorTitle').textContent = jobId ? 'Edit Sync Job' : 'Add Sync Job';
+  document.getElementById('sj_id').value = jobId || '';
+  document.getElementById('sj_editor_conn_id').value = SJ_CURRENT_CONN_ID;
+
+  if (jobId) {
+    // Fetch the job data to pre-fill
+    try {
+      const r = await fetch(`/settings/sync-jobs/list?connection_id=${SJ_CURRENT_CONN_ID}`, {headers: {'X-CSRFToken': csrf}});
+      const d = await r.json();
+      SJ_EDITING = (d.jobs||[]).find(j => j.id === jobId) || null;
+    } catch(e) { SJ_EDITING = null; }
+  } else {
+    SJ_EDITING = null;
+  }
+
+  const f = SJ_EDITING;
+  document.getElementById('sj_name').value = f ? f.name : '';
+  document.getElementById('sj_sync_type').value = f ? f.sync_type : 'employees';
+  document.getElementById('sj_endpoint').value = f ? f.endpoint_path : '';
+  document.getElementById('sj_schedule_mode').value = f ? f.schedule_mode : 'manual';
+  document.getElementById('sj_interval_min').value = f ? f.schedule_interval_min : 60;
+  document.getElementById('sj_schedule_time').value = f ? f.schedule_time : '06:00';
+  document.getElementById('sj_conflict_mode').value = f ? f.conflict_mode : 'replace';
+
+  updateSyncTypeFields();
+  toggleScheduleFields();
+
+  // Pre-fill value mappings
+  const vmContainer = document.getElementById('sjValueMappings');
+  vmContainer.innerHTML = '';
+  if (f && f.value_mapping && Object.keys(f.value_mapping).length) {
+    for (const [field, map] of Object.entries(f.value_mapping)) {
+      addValueMappingGroup(field, map);
+    }
+  }
+
+  document.getElementById('syncJobEditorModal').style.display = 'flex';
+}
+
+function closeSyncJobEditor() {
+  document.getElementById('syncJobEditorModal').style.display = 'none';
+}
+
+function updateSyncTypeFields() {
+  const type = document.getElementById('sj_sync_type').value;
+  const typeDef = SJ_TYPES[type];
+  const container = document.getElementById('sjFieldMappings');
+  if (!typeDef || !typeDef.fields) {
+    container.innerHTML = '<p style="color:var(--text-muted);font-size:.85rem;">Select a data type to see available fields.</p>';
+    return;
+  }
+  const existingMapping = SJ_EDITING ? (SJ_EDITING.field_mapping || {}) : {};
+  container.innerHTML = typeDef.fields.map(f => {
+    const saved = existingMapping[f.key] || {};
+    const sourceVal = saved.source || '';
+    return `
+      <div style="display:flex;gap:.75rem;align-items:center;margin-bottom:.5rem;flex-wrap:wrap;">
+        <div style="flex:0 0 200px;font-size:.85rem;">
+          ${f.label} ${f.required ? '<span style="color:#ef4444;">*</span>' : ''}
+        </div>
+        <div style="flex:1;min-width:150px;">
+          <input type="text" class="form-input" data-serevo-field="${f.key}"
+                 value="${sourceVal}" placeholder="Source API field name or path"
+                 style="font-size:.85rem;padding:6px 8px;">
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function toggleScheduleFields() {
+  const mode = document.getElementById('sj_schedule_mode').value;
+  document.getElementById('sj_interval_group').style.display = mode === 'interval' ? 'block' : 'none';
+  document.getElementById('sj_time_group').style.display = mode === 'daily' ? 'block' : 'none';
+}
+
+function addValueMappingGroup(fieldName, existingMap) {
+  const container = document.getElementById('sjValueMappings');
+  const idx = container.children.length;
+  const div = document.createElement('div');
+  div.className = 'card';
+  div.style.cssText = 'padding:.75rem;margin-bottom:.5rem;';
+
+  const pairs = existingMap ? Object.entries(existingMap) : [['', '']];
+  div.innerHTML = `
+    <div style="display:flex;gap:.5rem;align-items:center;margin-bottom:.5rem;">
+      <label style="font-size:.82rem;flex:0 0 auto;">Serevo field:</label>
+      <input type="text" class="form-input vm-field" value="${fieldName||''}" placeholder="e.g. planning_unit" style="font-size:.82rem;padding:4px 8px;flex:1;">
+      <button type="button" class="btn btn-sm btn-danger" onclick="this.closest('.card').remove()" style="padding:2px 8px;">×</button>
+    </div>
+    <div class="vm-pairs">
+      ${pairs.map(([k,v]) => `
+        <div style="display:flex;gap:.5rem;margin-bottom:4px;">
+          <input type="text" class="form-input vm-src" value="${k}" placeholder="Source value" style="font-size:.82rem;padding:4px 8px;flex:1;">
+          <span style="color:var(--text-muted);font-size:.85rem;">→</span>
+          <input type="text" class="form-input vm-dst" value="${v}" placeholder="Serevo value" style="font-size:.82rem;padding:4px 8px;flex:1;">
+        </div>`).join('')}
+    </div>
+    <button type="button" class="btn btn-sm btn-outline" onclick="addValuePair(this)" style="margin-top:4px;font-size:.75rem;">+ Add Pair</button>
+  `;
+  container.appendChild(div);
+}
+
+function addValuePair(btn) {
+  const pairs = btn.previousElementSibling;
+  const row = document.createElement('div');
+  row.style.cssText = 'display:flex;gap:.5rem;margin-bottom:4px;';
+  row.innerHTML = `
+    <input type="text" class="form-input vm-src" placeholder="Source value" style="font-size:.82rem;padding:4px 8px;flex:1;">
+    <span style="color:var(--text-muted);font-size:.85rem;">→</span>
+    <input type="text" class="form-input vm-dst" placeholder="Serevo value" style="font-size:.82rem;padding:4px 8px;flex:1;">
+  `;
+  pairs.appendChild(row);
+}
+
+async function saveSyncJob(e) {
+  e.preventDefault();
+  const btn = document.getElementById('sjSaveBtn');
+  btn.disabled = true; btn.textContent = 'Saving…';
+  try {
+    // Collect field mappings
+    const fieldMapping = {};
+    document.querySelectorAll('#sjFieldMappings input[data-serevo-field]').forEach(el => {
+      const val = el.value.trim();
+      if (val) fieldMapping[el.dataset.serevoField] = {source: val};
+    });
+
+    // Collect value mappings
+    const valueMapping = {};
+    document.querySelectorAll('#sjValueMappings .card').forEach(group => {
+      const field = group.querySelector('.vm-field').value.trim();
+      if (!field) return;
+      const map = {};
+      group.querySelectorAll('.vm-pairs > div').forEach(row => {
+        const src = row.querySelector('.vm-src').value.trim();
+        const dst = row.querySelector('.vm-dst').value.trim();
+        if (src && dst) map[src] = dst;
+      });
+      if (Object.keys(map).length) valueMapping[field] = map;
+    });
+
+    const body = {
+      id: document.getElementById('sj_id').value || null,
+      connection_id: document.getElementById('sj_editor_conn_id').value,
+      name: document.getElementById('sj_name').value,
+      sync_type: document.getElementById('sj_sync_type').value,
+      endpoint_path: document.getElementById('sj_endpoint').value,
+      schedule_mode: document.getElementById('sj_schedule_mode').value,
+      schedule_interval_min: parseInt(document.getElementById('sj_interval_min').value) || 60,
+      schedule_time: document.getElementById('sj_schedule_time').value,
+      conflict_mode: document.getElementById('sj_conflict_mode').value,
+      field_mapping: fieldMapping,
+      value_mapping: valueMapping,
+    };
+
+    const res = await fetch('/settings/sync-jobs/save', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json', 'X-CSRFToken': csrf},
+      body: JSON.stringify(body),
+    });
+    const d = await res.json();
+    if (d.success) {
+      closeSyncJobEditor();
+      await refreshSyncJobsList(SJ_CURRENT_CONN_ID);
+    } else {
+      alert(d.error || 'Save failed');
+    }
+  } catch(err) {
+    alert('Network error: ' + err.message);
+  } finally {
+    btn.disabled = false; btn.textContent = 'Save Sync Job';
+  }
+}
+
+async function runSyncJob(jobId) {
+  if (!confirm('Run this sync job now?')) return;
+  try {
+    const r = await fetch('/settings/sync-jobs/run', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json', 'X-CSRFToken': csrf},
+      body: JSON.stringify({id: jobId}),
+    });
+    const d = await r.json();
+    alert(d.message || 'Sync triggered');
+    await refreshSyncJobsList(SJ_CURRENT_CONN_ID);
+  } catch(e) { alert('Error: ' + e.message); }
+}
+
+async function toggleSyncJob(jobId) {
+  try {
+    await fetch('/settings/sync-jobs/toggle', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json', 'X-CSRFToken': csrf},
+      body: JSON.stringify({id: jobId}),
+    });
+    await refreshSyncJobsList(SJ_CURRENT_CONN_ID);
+  } catch(e) {}
+}
+
+async function deleteSyncJob(jobId, name) {
+  if (!confirm(`Delete sync job "${name}"? This cannot be undone.`)) return;
+  try {
+    await fetch('/settings/sync-jobs/delete', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json', 'X-CSRFToken': csrf},
+      body: JSON.stringify({id: jobId}),
+    });
+    await refreshSyncJobsList(SJ_CURRENT_CONN_ID);
+  } catch(e) {}
+}
+
+async function viewSyncLogs(jobId) {
+  try {
+    const r = await fetch(`/settings/sync-jobs/logs?job_id=${jobId}`, {headers: {'X-CSRFToken': csrf}});
+    const d = await r.json();
+    if (!d.logs || !d.logs.length) { alert('No logs yet for this sync job.'); return; }
+    const rows = d.logs.map(l =>
+      `${l.started_at} — ${l.status} — Pulled: ${l.records_pulled}, Created: ${l.records_created}, Updated: ${l.records_updated}, Skipped: ${l.records_skipped}${l.error_message ? ' — Error: '+l.error_message : ''}`
+    ).join('\n');
+    alert('Recent Sync Logs:\n\n' + rows);
+  } catch(e) { alert('Error loading logs'); }
 }
 </script>
 {% endblock %}
