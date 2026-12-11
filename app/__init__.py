@@ -186,6 +186,11 @@ def create_app():
             ("shift_notes", "organization_id", "INTEGER"),
             ("roster_groups", "organization_id", "INTEGER"),
             ("work_time_pattern_models", "abbreviation", "VARCHAR(20)"),
+            ("work_time_pattern_models", "model_type", "VARCHAR(20) DEFAULT 'Fixed'"),
+            ("work_time_pattern_models", "patterns_json", "TEXT DEFAULT '[]'"),
+            ("work_time_pattern_models", "exception_wtp_id", "INTEGER"),
+            ("work_time_pattern_models", "is_active", "BOOLEAN DEFAULT TRUE"),
+            ("work_time_pattern_models", "created_at", "TIMESTAMP"),
         ]
         for table, col, col_type in _new_columns:
             try:
