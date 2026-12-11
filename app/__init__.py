@@ -185,6 +185,7 @@ def create_app():
             ("training_modules", "organization_id", "INTEGER"),
             ("shift_notes", "organization_id", "INTEGER"),
             ("roster_groups", "organization_id", "INTEGER"),
+            ("work_time_pattern_models", "abbreviation", "VARCHAR(20)"),
         ]
         for table, col, col_type in _new_columns:
             try:
