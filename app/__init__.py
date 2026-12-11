@@ -187,8 +187,10 @@ def create_app():
             ("roster_groups", "organization_id", "INTEGER"),
             ("work_time_pattern_models", "abbreviation", "VARCHAR(20)"),
             ("work_time_pattern_models", "model_type", "VARCHAR(20) DEFAULT 'Fixed'"),
+            ("work_time_pattern_models", "description", "TEXT"),
             ("work_time_pattern_models", "patterns_json", "TEXT DEFAULT '[]'"),
             ("work_time_pattern_models", "exception_wtp_id", "INTEGER"),
+            ("work_time_pattern_models", "planning_unit_id", "INTEGER"),
             ("work_time_pattern_models", "is_active", "BOOLEAN DEFAULT TRUE"),
             ("work_time_pattern_models", "created_at", "TIMESTAMP"),
         ]
@@ -197,8 +199,16 @@ def create_app():
                 db.session.execute(db.text(f"ALTER TABLE {table} ADD COLUMN {col} {col_type}"))
                 db.session.commit()
                 log.info(f"Added column {table}.{col}")
-            except Exception:
-                db.session.rollback()  # column already exists
+            except Exception as exc:
+                db.session.rollback()
+                exc_str = str(exc)
+                if "does not exist" in exc_str and "relation" in exc_str:
+                    log.warning(f"Table {table} does not exist yet — running create_all again")
+                    try:
+                        db.create_all()
+                        db.session.commit()
+                    except Exception:
+                        db.session.rollback()
 
     # Seed default organization if none exists
     try:
