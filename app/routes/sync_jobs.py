@@ -285,12 +285,18 @@ def sync_jobs_status():
     # Get latest log
     latest_log = SyncLog.query.filter_by(sync_job_id=job.id).order_by(
         SyncLog.started_at.desc()).first()
+    progress = {}
+    try:
+        progress = json.loads(job.progress_json) if job.progress_json else {}
+    except Exception:
+        pass
     return jsonify(
         success=True,
         status=job.last_status,
         last_run_at=job.last_run_at.strftime("%Y-%m-%d %H:%M") if job.last_run_at else None,
         last_records=job.last_records or 0,
         last_error=job.last_error or "",
+        progress=progress,
         log=latest_log.to_dict() if latest_log else None,
     )
 

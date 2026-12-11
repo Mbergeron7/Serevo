@@ -193,6 +193,7 @@ def create_app():
             ("work_time_pattern_models", "planning_unit_id", "INTEGER"),
             ("work_time_pattern_models", "is_active", "BOOLEAN DEFAULT TRUE"),
             ("work_time_pattern_models", "created_at", "TIMESTAMP"),
+            ("sync_jobs", "progress_json", "TEXT DEFAULT '{}'"),
         ]
         for table, col, col_type in _new_columns:
             try:

@@ -106,6 +106,18 @@ def _pick_contract(contracts):
     return contracts[0] if contracts else None
 
 
+def _update_progress(sync_job, step, current=0, total=0, detail=""):
+    """Update the sync job's live progress for the UI to poll."""
+    from app.models import db
+    pct = int((current / total * 100) if total > 0 else 0)
+    progress = {"step": step, "current": current, "total": total, "pct": pct, "detail": detail}
+    try:
+        sync_job.progress_json = json.dumps(progress)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+
 # ═══════════════════════════════════════════════════════════════
 # MAIN ENTRY POINT
 # ═══════════════════════════════════════════════════════════════
@@ -173,6 +185,8 @@ def _pw_sync_employees(sync_job, connection):
     value_mapping = json.loads(sync_job.value_mapping) if sync_job.value_mapping else {}
     org_id = sync_job.organization_id or connection.organization_id
 
+    _update_progress(sync_job, "Fetching planning units...", 0, 0)
+
     # 1. Fetch planning unit names for mapping
     pu_names = {}
     try:
@@ -182,6 +196,8 @@ def _pw_sync_employees(sync_job, connection):
                 pu_names[int(u.get("planning_unit_id", 0))] = u.get("name", "")
     except Exception as e:
         log.warning(f"PW planning units fetch: {e}")
+
+    _update_progress(sync_job, "Fetching employment periods...", 0, 0)
 
     # 2. Fetch employment periods
     emp_periods = {}
@@ -196,6 +212,8 @@ def _pw_sync_employees(sync_job, connection):
     except Exception as e:
         log.warning(f"PW employment periods fetch: {e}")
 
+    _update_progress(sync_job, "Fetching contract types...", 0, 0)
+
     # 3. Fetch contract types
     contract_lookup = {}
     try:
@@ -207,11 +225,15 @@ def _pw_sync_employees(sync_job, connection):
     except Exception as e:
         log.warning(f"PW contracts fetch: {e}")
 
+    _update_progress(sync_job, "Fetching employee list...", 0, 0)
+
     # 4. Fetch employee list
     r = session.get(f"{base_legacy}/employees", headers=headers, timeout=TIMEOUT)
     r.raise_for_status()
     employees = r.json().get("employees", [])
     log.info(f"PW employees: {len(employees)} found")
+
+    _update_progress(sync_job, "Fetching job titles...", 0, len(employees), f"{len(employees)} employees found")
 
     # 5. Fetch titles from new API
     title_lookup = {}
@@ -244,12 +266,18 @@ def _pw_sync_employees(sync_job, connection):
     created = 0
     updated = 0
     skipped = 0
+    total_emps = len(employees)
 
-    for emp in employees:
+    for idx, emp in enumerate(employees):
         emp_id = str(emp.get("employee_id", ""))
         if not emp_id:
             skipped += 1
             continue
+
+        # Update progress every 10 employees
+        if idx % 10 == 0:
+            _update_progress(sync_job, "Processing employees...", idx, total_emps,
+                             f"{emp.get('first_name', '')} {emp.get('last_name', '')} ({created} new, {updated} updated)")
 
         # Fetch per-employee details
         planning_unit_name = ""
@@ -366,6 +394,8 @@ def _pw_sync_employees(sync_job, connection):
         time.sleep(0.05)
 
     db.session.commit()
+    _update_progress(sync_job, "Complete", total_emps, total_emps,
+                     f"{created} created, {updated} updated, {skipped} skipped")
     log.info(f"PW employee sync: {created} created, {updated} updated, {skipped} skipped")
 
     return {

@@ -1035,6 +1035,7 @@ class SyncJob(db.Model):
     last_status     = db.Column(db.String(20), default="new")           # new | running | success | error
     last_error      = db.Column(db.Text, default="")
     last_records    = db.Column(db.Integer, default=0)                  # records processed in last run
+    progress_json   = db.Column(db.Text, default="{}")                  # live progress: {"step","current","total","pct"}
     created_at      = db.Column(db.DateTime, default=_utcnow)
     updated_at      = db.Column(db.DateTime, default=_utcnow, onupdate=_utcnow)
 
@@ -1060,6 +1061,7 @@ class SyncJob(db.Model):
             "last_status": self.last_status,
             "last_error": self.last_error or "",
             "last_records": self.last_records or 0,
+            "progress": json.loads(self.progress_json) if self.progress_json else {},
         }
 
 

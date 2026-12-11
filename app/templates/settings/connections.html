@@ -3,6 +3,8 @@
 
 {% block content %}
 <style>
+  @keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:.3;} }
+  @keyframes indeterminate { 0%{transform:translateX(-100%);} 100%{transform:translateX(400%);} }
   .conn-card{border-radius:10px;padding:1.25rem;border:1px solid var(--border);background:var(--surface);margin-bottom:1rem;}
   .conn-card.disabled{opacity:.55;}
   .feed-type-badge{display:inline-block;padding:2px 10px;border-radius:12px;font-size:.75rem;font-weight:600;text-transform:uppercase;letter-spacing:.03em;}
@@ -1171,10 +1173,27 @@ async function refreshSyncJobsList(connId) {
             ${!j.is_active ? '<span style="font-size:.75rem;color:#9ca3af;">(disabled)</span>' : ''}
           </div>
           <div style="display:flex;align-items:center;gap:6px;">
-            <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${statusColors[j.last_status]||'#9ca3af'};"></span>
+            <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${statusColors[j.last_status]||'#9ca3af'};${j.last_status==='running'?'animation:pulse 1.5s infinite':''}"></span>
             <span style="font-size:.8rem;color:var(--text-muted);">${j.last_status}${j.last_records ? ' · '+j.last_records+' records' : ''}</span>
           </div>
         </div>
+        ${j.last_status === 'running' && j.progress && j.progress.step ? `
+          <div style="margin-top:8px;">
+            <div style="font-size:.82rem;color:var(--text-muted);margin-bottom:4px;">
+              ${j.progress.step}${j.progress.detail ? ' — '+j.progress.detail : ''}
+              ${j.progress.total > 0 ? ' ('+j.progress.current+' / '+j.progress.total+')' : ''}
+            </div>
+            ${j.progress.total > 0 ? `
+              <div style="background:var(--border);border-radius:4px;height:8px;overflow:hidden;">
+                <div style="background:var(--brand-accent);height:100%;width:${j.progress.pct}%;transition:width .5s;border-radius:4px;"></div>
+              </div>
+            ` : `
+              <div style="background:var(--border);border-radius:4px;height:8px;overflow:hidden;">
+                <div style="background:var(--brand-accent);height:100%;width:30%;border-radius:4px;animation:indeterminate 1.5s infinite;"></div>
+              </div>
+            `}
+          </div>
+        ` : ''}
         <div style="font-size:.8rem;color:var(--text-muted);margin-top:4px;">
           Schedule: ${schedLabels[j.schedule_mode]||j.schedule_mode}${j.schedule_mode==='interval' ? ' (every '+j.schedule_interval_min+'min)' : ''}${j.schedule_mode==='daily' ? ' at '+j.schedule_time : ''}
           ${j.last_run_at ? ' · Last run: '+j.last_run_at : ''}
@@ -1416,8 +1435,8 @@ function pollSyncJobStatus(jobId) {
       clearInterval(poll);
       alert('Sync is still running. Check back later — click Logs to see progress.');
     }
-    // Refresh the list to update status display
-    if (attempts % 3 === 0) refreshSyncJobsList(SJ_CURRENT_CONN_ID);
+    // Refresh the list every poll to update progress bar
+    refreshSyncJobsList(SJ_CURRENT_CONN_ID);
   }, 5000);
 }
 
