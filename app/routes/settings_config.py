@@ -209,56 +209,57 @@ def planning_units_delete():
         pu_id = int(d["id"])
         item = PlanningUnit.query.get(pu_id)
         if item:
-            # Clear ALL FK references via raw SQL to avoid loading models
-            # with potentially missing columns.
-            # DELETE for owned data, UPDATE to NULL for shared references.
-            delete_tables = [
+            # Build list of all tables that reference planning_unit_id
+            # and whether the column is nullable (UPDATE NULL) or not (DELETE).
+            # Check which tables exist and column nullability in one go.
+            existing_info = {}
+            try:
+                rows = db.session.execute(db.text(
+                    "SELECT c.table_name, c.is_nullable "
+                    "FROM information_schema.columns c "
+                    "JOIN pg_tables t ON t.tablename = c.table_name AND t.schemaname = 'public' "
+                    "WHERE c.column_name = 'planning_unit_id' AND c.table_schema = 'public'"
+                )).fetchall()
+                existing_info = {r[0]: r[1] for r in rows}
+            except Exception:
+                db.session.rollback()
+
+            # Process ALL FK references — delete or nullify based on actual column constraint
+            all_ref_tables = [
                 "requirement_intervals", "forecast_intervals",
                 "planning_unit_business_hours", "planning_unit_activities",
                 "planning_unit_parameters", "call_routes", "interval_actuals",
                 "forecast_scenarios", "lob_settings", "employee_planning_units",
                 "lob_mappings", "bidding_windows", "roster_groups",
-            ]
-            nullify_tables = [
                 "employees", "schedules", "week_time_patterns", "day_models",
                 "contracts", "shift_sequences", "agent_status_events",
+                "work_time_pattern_models",
             ]
 
-            # Check which tables actually exist in the database
-            existing = set()
+            for tbl in all_ref_tables:
+                if tbl not in existing_info:
+                    continue
+                try:
+                    if existing_info[tbl] == 'YES':
+                        db.session.execute(db.text(
+                            f"UPDATE {tbl} SET planning_unit_id = NULL WHERE planning_unit_id = :pid"
+                        ), {"pid": pu_id})
+                    else:
+                        db.session.execute(db.text(
+                            f"DELETE FROM {tbl} WHERE planning_unit_id = :pid"
+                        ), {"pid": pu_id})
+                except Exception:
+                    db.session.rollback()
+
+            # Now delete the planning unit itself via raw SQL to avoid ORM cascades
             try:
-                rows = db.session.execute(db.text(
-                    "SELECT tablename FROM pg_tables WHERE schemaname = 'public'"
-                )).fetchall()
-                existing = {r[0] for r in rows}
-            except Exception:
+                db.session.execute(db.text(
+                    "DELETE FROM planning_units WHERE id = :pid"
+                ), {"pid": pu_id})
+                db.session.commit()
+            except Exception as e2:
                 db.session.rollback()
-
-            for tbl in delete_tables:
-                if tbl not in existing:
-                    continue
-                try:
-                    db.session.execute(db.text(
-                        f"DELETE FROM {tbl} WHERE planning_unit_id = :pid"
-                    ), {"pid": pu_id})
-                except Exception:
-                    db.session.rollback()
-
-            for tbl in nullify_tables:
-                if tbl not in existing:
-                    continue
-                try:
-                    db.session.execute(db.text(
-                        f"UPDATE {tbl} SET planning_unit_id = NULL WHERE planning_unit_id = :pid"
-                    ), {"pid": pu_id})
-                except Exception:
-                    db.session.rollback()
-
-            # Re-fetch after possible rollbacks
-            item = PlanningUnit.query.get(pu_id)
-            if item:
-                db.session.delete(item)
-            db.session.commit()
+                raise e2
         return jsonify(success=True)
     except Exception as e:
         db.session.rollback()
