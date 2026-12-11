@@ -112,18 +112,11 @@ def _pick_contract(contracts):
 
 def run_sync_job(sync_job):
     """Execute a sync job. Returns a dict with results."""
-    from app.models import db, SyncLog, APIConnection
+    from app.models import db, APIConnection
 
     connection = APIConnection.query.get(sync_job.connection_id)
     if not connection:
         return {"status": "error", "error": "Connection not found"}
-
-    # Create log entry
-    log_entry = SyncLog(sync_job_id=sync_job.id, status="running")
-    db.session.add(log_entry)
-    sync_job.last_status = "running"
-    sync_job.last_run_at = datetime.utcnow()
-    db.session.commit()
 
     try:
         # Route to the right sync handler
@@ -132,15 +125,7 @@ def run_sync_job(sync_job):
         else:
             result = _sync_generic(sync_job, connection)
 
-        # Update log
-        log_entry.status = "success"
-        log_entry.finished_at = datetime.utcnow()
-        log_entry.records_pulled = result.get("pulled", 0)
-        log_entry.records_created = result.get("created", 0)
-        log_entry.records_updated = result.get("updated", 0)
-        log_entry.records_skipped = result.get("skipped", 0)
-        log_entry.details_json = json.dumps(result.get("details", {}))
-
+        # Update job status
         sync_job.last_status = "success"
         sync_job.last_records = result.get("pulled", 0)
         sync_job.last_error = ""
@@ -150,9 +135,6 @@ def run_sync_job(sync_job):
 
     except Exception as e:
         log.exception(f"Sync job {sync_job.id} failed")
-        log_entry.status = "error"
-        log_entry.finished_at = datetime.utcnow()
-        log_entry.error_message = str(e)[:2000]
         sync_job.last_status = "error"
         sync_job.last_error = str(e)[:500]
         db.session.commit()

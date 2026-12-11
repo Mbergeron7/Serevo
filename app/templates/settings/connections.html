@@ -1368,7 +1368,7 @@ async function saveSyncJob(e) {
 }
 
 async function runSyncJob(jobId) {
-  if (!confirm('Run this sync job now?')) return;
+  if (!confirm('Run this sync job now? This may take several minutes for large datasets.')) return;
   try {
     const r = await fetch('/settings/sync-jobs/run', {
       method: 'POST',
@@ -1376,9 +1376,43 @@ async function runSyncJob(jobId) {
       body: JSON.stringify({id: jobId}),
     });
     const d = await r.json();
-    alert(d.message || 'Sync triggered');
+    if (!d.success) { alert(d.error || d.message || 'Failed to start'); return; }
+    // Refresh list to show "running" status and start polling
     await refreshSyncJobsList(SJ_CURRENT_CONN_ID);
+    pollSyncJobStatus(jobId);
   } catch(e) { alert('Error: ' + e.message); }
+}
+
+function pollSyncJobStatus(jobId) {
+  let attempts = 0;
+  const maxAttempts = 120; // 10 minutes at 5s intervals
+  const poll = setInterval(async () => {
+    attempts++;
+    try {
+      const r = await fetch(`/settings/sync-jobs/status?job_id=${jobId}`, {headers: {'X-CSRFToken': csrf}});
+      const d = await r.json();
+      if (d.status && d.status !== 'running') {
+        clearInterval(poll);
+        await refreshSyncJobsList(SJ_CURRENT_CONN_ID);
+        if (d.status === 'success') {
+          const log = d.log;
+          const msg = log
+            ? `Sync complete!\n\nPulled: ${log.records_pulled}\nCreated: ${log.records_created}\nUpdated: ${log.records_updated}\nSkipped: ${log.records_skipped}`
+            : `Sync complete — ${d.last_records} records processed.`;
+          alert(msg);
+        } else if (d.status === 'error') {
+          alert('Sync failed: ' + (d.last_error || 'Unknown error'));
+        }
+        return;
+      }
+    } catch(e) {}
+    if (attempts >= maxAttempts) {
+      clearInterval(poll);
+      alert('Sync is still running. Check back later — click Logs to see progress.');
+    }
+    // Refresh the list to update status display
+    if (attempts % 3 === 0) refreshSyncJobsList(SJ_CURRENT_CONN_ID);
+  }, 5000);
 }
 
 async function toggleSyncJob(jobId) {

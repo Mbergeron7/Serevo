@@ -203,7 +203,7 @@ def sync_jobs_logs():
 @settings_bp.route("/sync-jobs/run", methods=["POST"])
 @admin_required
 def sync_jobs_run():
-    """Manually trigger a sync job run."""
+    """Manually trigger a sync job run in a background thread."""
     dg = _demo_guard()
     if dg:
         return dg
@@ -213,23 +213,86 @@ def sync_jobs_run():
     if not job:
         return jsonify(success=False, error="Sync job not found")
 
-    # Run the sync engine
-    from app.connectors.sync_engine import run_sync_job
-    result = run_sync_job(job)
+    if job.last_status == "running":
+        return jsonify(success=False, error="This sync job is already running.")
 
-    status_msg = result.get("status", "unknown")
-    if status_msg == "success":
-        pulled = result.get("pulled", 0)
-        created = result.get("created", 0)
-        updated = result.get("updated", 0)
-        skipped = result.get("skipped", 0)
-        msg = f"Sync complete: {pulled} records pulled, {created} created, {updated} updated, {skipped} skipped."
-    elif status_msg == "error":
-        msg = f"Sync failed: {result.get('error', 'Unknown error')}"
-    else:
-        msg = f"Sync finished with status: {status_msg}"
+    # Mark as running immediately
+    log_entry = SyncLog(sync_job_id=job.id, status="running")
+    db.session.add(log_entry)
+    job.last_status = "running"
+    job.last_run_at = datetime.utcnow()
+    db.session.commit()
+    log_id = log_entry.id
+    job_id = job.id
 
-    return jsonify(success=(status_msg == "success"), message=msg, result=result)
+    # Run in background thread
+    import threading
+    from flask import current_app
+    app = current_app._get_current_object()
+
+    def _run_in_background(app, job_id, log_id):
+        with app.app_context():
+            from app.models import db, SyncJob, SyncLog
+            from app.connectors.sync_engine import run_sync_job
+            job = SyncJob.query.get(job_id)
+            if not job:
+                return
+            try:
+                result = run_sync_job(job)
+                # Update the log entry we created
+                log_entry = SyncLog.query.get(log_id)
+                if log_entry and result.get("status") == "success":
+                    log_entry.status = "success"
+                    log_entry.finished_at = datetime.utcnow()
+                    log_entry.records_pulled = result.get("pulled", 0)
+                    log_entry.records_created = result.get("created", 0)
+                    log_entry.records_updated = result.get("updated", 0)
+                    log_entry.records_skipped = result.get("skipped", 0)
+                    db.session.commit()
+            except Exception as e:
+                try:
+                    log_entry = SyncLog.query.get(log_id)
+                    if log_entry:
+                        log_entry.status = "error"
+                        log_entry.finished_at = datetime.utcnow()
+                        log_entry.error_message = str(e)[:2000]
+                    job = SyncJob.query.get(job_id)
+                    if job:
+                        job.last_status = "error"
+                        job.last_error = str(e)[:500]
+                    db.session.commit()
+                except Exception:
+                    pass
+
+    t = threading.Thread(target=_run_in_background, args=(app, job_id, log_id))
+    t.daemon = True
+    t.start()
+
+    return jsonify(success=True, message="Sync job started. It will run in the background — check back in a few minutes for results.")
+
+
+@settings_bp.route("/sync-jobs/status", methods=["GET"])
+@admin_required
+def sync_jobs_status():
+    """Poll the current status of a sync job (for the UI to check progress)."""
+    from app.models import SyncJob, SyncLog
+    job_id = request.args.get("job_id")
+    if not job_id:
+        return jsonify(success=False, error="job_id required")
+    job = SyncJob.query.get(int(job_id))
+    if not job:
+        return jsonify(success=False, error="Not found")
+    # Get latest log
+    latest_log = SyncLog.query.filter_by(sync_job_id=job.id).order_by(
+        SyncLog.started_at.desc()).first()
+    return jsonify(
+        success=True,
+        status=job.last_status,
+        last_run_at=job.last_run_at.strftime("%Y-%m-%d %H:%M") if job.last_run_at else None,
+        last_records=job.last_records or 0,
+        last_error=job.last_error or "",
+        log=latest_log.to_dict() if latest_log else None,
+    )
 
 
 def _demo_sync_jobs():
