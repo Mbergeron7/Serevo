@@ -213,24 +213,23 @@ def sync_jobs_run():
     if not job:
         return jsonify(success=False, error="Sync job not found")
 
-    # Create a log entry
-    log_entry = SyncLog(sync_job_id=job.id, status="running")
-    db.session.add(log_entry)
-    job.last_status = "running"
-    job.last_run_at = datetime.utcnow()
-    db.session.commit()
+    # Run the sync engine
+    from app.connectors.sync_engine import run_sync_job
+    result = run_sync_job(job)
 
-    # For now, mark as placeholder — actual sync engine is next phase
-    log_entry.status = "success"
-    log_entry.finished_at = datetime.utcnow()
-    log_entry.records_pulled = 0
-    log_entry.details_json = json.dumps({"message": "Sync engine not yet connected. Field mappings saved successfully."})
-    job.last_status = "success"
-    job.last_records = 0
-    db.session.commit()
+    status_msg = result.get("status", "unknown")
+    if status_msg == "success":
+        pulled = result.get("pulled", 0)
+        created = result.get("created", 0)
+        updated = result.get("updated", 0)
+        skipped = result.get("skipped", 0)
+        msg = f"Sync complete: {pulled} records pulled, {created} created, {updated} updated, {skipped} skipped."
+    elif status_msg == "error":
+        msg = f"Sync failed: {result.get('error', 'Unknown error')}"
+    else:
+        msg = f"Sync finished with status: {status_msg}"
 
-    return jsonify(success=True, message="Sync job triggered. Sync engine will be connected in the next phase.",
-                   log=log_entry.to_dict())
+    return jsonify(success=(status_msg == "success"), message=msg, result=result)
 
 
 def _demo_sync_jobs():
