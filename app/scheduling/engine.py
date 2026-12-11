@@ -511,7 +511,7 @@ def _get_employees_for_lob(lob, sheet=None):
             if pu:
                 seen_ids = set()
                 # Primary: employees with planning_unit_id FK
-                db_emps = org_scope_emp().filter_by(
+                db_emps = _org_emp().filter_by(
                     planning_unit_id=pu.id
                 ).filter(
                     db.func.lower(Employee.status).notin_(

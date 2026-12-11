@@ -414,7 +414,7 @@ def api_agent_performance():
                                     get_demo_adherence)
         evals = get_demo_quality_evaluations(lob=lob_raw, date_from=date_from, date_to=date_to)
         from datetime import date
-        adh = get_demo_adherence(lob=lob, date_obj=date.today())
+        adh = get_demo_adherence(lob=lob_raw, date_obj=date.today())
 
         # Merge by agent
         agent_map = {}
