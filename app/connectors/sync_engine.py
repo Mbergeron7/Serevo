@@ -183,12 +183,10 @@ def _pw_sync_employees(sync_job, connection):
 
     headers = _build_headers(connection)
     session = _make_session()
-    base_legacy = connection.base_url.replace("api.peopleware.com", "legacy-api.peopleware.com/v1")
-    if "/v1" not in base_legacy:
-        base_legacy = "https://legacy-api.peopleware.com/v1"
-    base_new = connection.base_url or "https://api.peopleware.com"
-    if base_new.endswith("/v1"):
-        base_new = base_new.replace("/v1", "")
+    # PeopleWare always uses these two fixed base URLs regardless of what
+    # the user entered in the connection (they may have added /people for testing)
+    base_legacy = "https://legacy-api.peopleware.com/v1"
+    base_new = "https://api.peopleware.com"
 
     value_mapping = json.loads(sync_job.value_mapping) if sync_job.value_mapping else {}
     org_id = sync_job.organization_id or connection.organization_id
@@ -405,7 +403,7 @@ def _pw_sync_forecasts(sync_job, connection):
 
     headers = _build_headers(connection)
     session = _make_session()
-    base_new = connection.base_url or "https://api.peopleware.com"
+    base_new = "https://api.peopleware.com"
     value_mapping = json.loads(sync_job.value_mapping) if sync_job.value_mapping else {}
     filter_json = json.loads(sync_job.filter_json) if sync_job.filter_json else {}
     org_id = sync_job.organization_id or connection.organization_id
