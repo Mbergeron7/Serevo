@@ -20,18 +20,35 @@ settings_bp = Blueprint("settings", __name__, url_prefix="/settings")
 
 # Supported provider templates
 PROVIDERS = {
-    "generic": {
-        "label": "Generic REST API",
-        "auth_types": ["bearer", "basic", "api_key"],
+    # --- Contact Center / WFM Platforms ---
+    "8x8": {
+        "label": "8x8",
+        "auth_types": ["api_key", "oauth2"],
+        "fields": ["base_url", "api_key"],
+    },
+    "alvaria": {
+        "label": "Alvaria (Aspect)",
+        "auth_types": ["bearer", "basic"],
         "fields": ["base_url"],
     },
-    "nice": {
-        "label": "NICE CXone",
+    "amazon_connect": {
+        "label": "Amazon Connect",
+        "auth_types": ["api_key"],
+        "fields": ["base_url", "api_key", "api_secret"],
+        "help": "Use AWS Access Key ID and Secret Access Key",
+    },
+    "avaya": {
+        "label": "Avaya",
+        "auth_types": ["bearer", "basic"],
+        "fields": ["base_url"],
+    },
+    "calabrio": {
+        "label": "Calabrio",
         "auth_types": ["bearer", "oauth2"],
         "fields": ["base_url", "client_id", "client_secret"],
     },
-    "genesys": {
-        "label": "Genesys Cloud",
+    "cisco_webex": {
+        "label": "Cisco Webex Contact Center",
         "auth_types": ["oauth2"],
         "fields": ["base_url", "client_id", "client_secret", "org_id"],
     },
@@ -40,20 +57,179 @@ PROVIDERS = {
         "auth_types": ["basic"],
         "fields": ["base_url"],
     },
-    "avaya": {
-        "label": "Avaya",
-        "auth_types": ["bearer", "basic"],
-        "fields": ["base_url"],
+    "genesys": {
+        "label": "Genesys Cloud",
+        "auth_types": ["oauth2"],
+        "fields": ["base_url", "client_id", "client_secret", "org_id"],
+    },
+    "injixo": {
+        "label": "injixo",
+        "auth_types": ["api_key", "bearer"],
+        "fields": ["base_url", "api_key"],
+    },
+    "nice": {
+        "label": "NICE CXone",
+        "auth_types": ["bearer", "oauth2"],
+        "fields": ["base_url", "client_id", "client_secret"],
+    },
+    "playvox": {
+        "label": "Playvox",
+        "auth_types": ["bearer", "api_key"],
+        "fields": ["base_url", "api_key"],
+    },
+    "ringcentral": {
+        "label": "RingCentral",
+        "auth_types": ["oauth2"],
+        "fields": ["base_url", "client_id", "client_secret"],
     },
     "talkdesk": {
         "label": "Talkdesk",
         "auth_types": ["bearer", "oauth2"],
         "fields": ["base_url", "client_id", "client_secret"],
     },
+    "twilio_flex": {
+        "label": "Twilio Flex",
+        "auth_types": ["api_key"],
+        "fields": ["base_url", "api_key", "api_secret"],
+        "help": "Use Account SID and Auth Token",
+    },
+    "verint": {
+        "label": "Verint",
+        "auth_types": ["bearer", "basic"],
+        "fields": ["base_url"],
+    },
     "wfm_legacy": {
         "label": "WFM Platform (Legacy API)",
         "auth_types": ["bearer", "api_key"],
         "fields": ["base_url", "api_key"],
+    },
+    # --- CRM & Business Platforms ---
+    "dynamics365": {
+        "label": "Microsoft Dynamics 365",
+        "auth_types": ["oauth2"],
+        "fields": ["base_url", "client_id", "client_secret", "tenant_id"],
+    },
+    "hubspot": {
+        "label": "HubSpot",
+        "auth_types": ["bearer", "oauth2"],
+        "fields": ["base_url", "api_key"],
+    },
+    "salesforce": {
+        "label": "Salesforce",
+        "auth_types": ["oauth2"],
+        "fields": ["base_url", "client_id", "client_secret"],
+        "help": "Use your Salesforce instance URL (e.g. https://yourorg.my.salesforce.com)",
+    },
+    "servicenow": {
+        "label": "ServiceNow",
+        "auth_types": ["basic", "oauth2"],
+        "fields": ["base_url", "client_id", "client_secret"],
+    },
+    "zendesk": {
+        "label": "Zendesk",
+        "auth_types": ["bearer", "basic", "api_key"],
+        "fields": ["base_url", "api_key"],
+    },
+    # --- HRIS / HR Platforms ---
+    "adp": {
+        "label": "ADP",
+        "auth_types": ["oauth2"],
+        "fields": ["base_url", "client_id", "client_secret"],
+    },
+    "bamboohr": {
+        "label": "BambooHR",
+        "auth_types": ["api_key"],
+        "fields": ["base_url", "api_key"],
+        "help": "Base URL is https://api.bamboohr.com/api/gateway.php/YOURDOMAIN",
+    },
+    "ceridian_dayforce": {
+        "label": "Ceridian Dayforce",
+        "auth_types": ["basic", "oauth2"],
+        "fields": ["base_url", "client_id", "client_secret"],
+    },
+    "kronos_ukg": {
+        "label": "UKG (Kronos)",
+        "auth_types": ["oauth2", "basic"],
+        "fields": ["base_url", "client_id", "client_secret", "api_key"],
+    },
+    "workday": {
+        "label": "Workday",
+        "auth_types": ["oauth2"],
+        "fields": ["base_url", "client_id", "client_secret", "tenant_id"],
+    },
+    # --- Data Warehouses & Databases ---
+    "bigquery": {
+        "label": "Google BigQuery",
+        "auth_types": ["api_key"],
+        "fields": ["project_id", "dataset"],
+        "help": "Upload a service account JSON key file",
+    },
+    "databricks": {
+        "label": "Databricks",
+        "auth_types": ["bearer"],
+        "fields": ["base_url", "api_key"],
+        "help": "Use your workspace URL and personal access token",
+    },
+    "mysql": {
+        "label": "MySQL",
+        "auth_types": ["basic"],
+        "fields": ["base_url", "database"],
+        "help": "Base URL is host:port",
+    },
+    "postgresql": {
+        "label": "PostgreSQL",
+        "auth_types": ["basic"],
+        "fields": ["base_url", "database"],
+        "help": "Base URL is host:port",
+    },
+    "redshift": {
+        "label": "Amazon Redshift",
+        "auth_types": ["basic"],
+        "fields": ["base_url", "database"],
+        "help": "Base URL is your cluster endpoint",
+    },
+    "snowflake": {
+        "label": "Snowflake",
+        "auth_types": ["basic", "api_key"],
+        "fields": ["base_url", "database", "warehouse", "schema_name"],
+        "help": "Base URL is your account identifier (e.g. xy12345.us-east-1)",
+    },
+    "sql_server": {
+        "label": "SQL Server",
+        "auth_types": ["basic"],
+        "fields": ["base_url", "database"],
+        "help": "Base URL is host:port",
+    },
+    # --- Cloud Storage & File Sources ---
+    "aws_s3": {
+        "label": "Amazon S3",
+        "auth_types": ["api_key"],
+        "fields": ["base_url", "api_key", "api_secret"],
+        "help": "Base URL is the bucket name, use AWS credentials",
+    },
+    "azure_blob": {
+        "label": "Azure Blob Storage",
+        "auth_types": ["api_key"],
+        "fields": ["base_url", "api_key"],
+        "help": "Base URL is your storage account name",
+    },
+    "google_sheets": {
+        "label": "Google Sheets (API)",
+        "auth_types": ["api_key"],
+        "fields": ["api_key"],
+        "help": "Use a service account JSON key",
+    },
+    "sftp": {
+        "label": "SFTP",
+        "auth_types": ["basic", "api_key"],
+        "fields": ["base_url"],
+        "help": "Base URL is host:port, use username/password or SSH key",
+    },
+    # --- Generic ---
+    "generic": {
+        "label": "Generic REST API",
+        "auth_types": ["bearer", "basic", "api_key"],
+        "fields": ["base_url"],
     },
 }
 

@@ -65,13 +65,26 @@ def connections():
     api_conns = org_scope(APIConnection.query, APIConnection).order_by(APIConnection.created_at.desc()).all()
     feeds_json = _json.dumps([f.to_dict() for f in feeds])
     # Build API connections JSON (safe subset — no raw credentials)
-    conns_json = _json.dumps([{
-        "id": c.id, "name": c.name, "provider": c.provider,
-        "base_url": c.base_url, "auth_type": c.auth_type,
-        "is_active": c.is_active,
-        "last_status": c.last_status, "last_error": c.last_error or "",
-        "last_tested": c.last_tested.strftime("%Y-%m-%d %H:%M") if c.last_tested else None,
-    } for c in api_conns])
+    def _conn_dict(c):
+        d = {
+            "id": c.id, "name": c.name, "provider": c.provider,
+            "base_url": c.base_url, "auth_type": c.auth_type,
+            "is_active": c.is_active,
+            "last_status": c.last_status, "last_error": c.last_error or "",
+            "last_tested": c.last_tested.strftime("%Y-%m-%d %H:%M") if c.last_tested else None,
+        }
+        # Include non-sensitive config fields for editing (not passwords/keys/tokens)
+        try:
+            creds = _json.loads(c.credentials) if c.credentials else {}
+            safe_keys = ["database", "warehouse", "schema_name", "project_id", "dataset",
+                         "org_id", "tenant_id"]
+            config = {k: creds[k] for k in safe_keys if k in creds}
+            if config:
+                d["config_json"] = config
+        except Exception:
+            pass
+        return d
+    conns_json = _json.dumps([_conn_dict(c) for c in api_conns])
     # Check for legacy global service account
     global_sa = bool(AppSetting.get("google_service_account_json", ""))
     return render_template("settings/connections.html",
@@ -290,7 +303,8 @@ def save_connection():
     # Build credentials dict (never store raw — in production, encrypt this)
     creds = {}
     for key in ["api_key", "username", "password", "client_id", "client_secret",
-                 "access_token", "org_id"]:
+                 "access_token", "org_id", "tenant_id", "api_secret",
+                 "database", "warehouse", "schema_name", "project_id", "dataset"]:
         val = data.get(key, "").strip()
         if val:
             creds[key] = val

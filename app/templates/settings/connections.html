@@ -129,7 +129,7 @@
   </div>
 
   <p class="text-muted" style="font-size:.85rem;margin-bottom:1rem;">
-    Connect to workforce management platforms like NICE, Genesys, or Five9 to pull employee rosters, forecasts, and schedules.
+    Connect to contact center platforms, CRM systems, HR platforms, data warehouses, and more to pull employee rosters, forecasts, schedules, and operational data.
   </p>
 
   {% if api_conns %}
@@ -175,7 +175,7 @@
   {% else %}
   <div class="card" style="text-align:center;padding:2rem;" id="connsEmpty">
     <p class="text-muted">No platform connections configured yet.</p>
-    <p>Click <strong>+ Add Platform Connection</strong> to connect NICE, Genesys, Five9, or another platform.</p>
+    <p>Click <strong>+ Add Platform Connection</strong> to connect a contact center, CRM, HR, or data platform.</p>
   </div>
   {% endif %}
 </div>
@@ -365,11 +365,12 @@
       <div class="form-group">
         <label for="conn_provider">Platform</label>
         <select class="form-input" id="conn_provider" onchange="updateConnFields()">
-          {% for key, p in providers.items() %}
+          {% for key, p in providers.items()|sort(attribute='1.label') %}
           <option value="{{ key }}">{{ p.label }}</option>
           {% endfor %}
         </select>
       </div>
+      <div id="connHelpText" style="display:none;font-size:.8rem;color:var(--muted);margin-top:-.5rem;margin-bottom:.75rem;"></div>
 
       <div class="form-group">
         <label for="conn_base_url">Base URL</label>
@@ -422,7 +423,49 @@
         <div id="orgIdField" style="display:none;">
           <div class="form-group">
             <label for="conn_org_id">Organization ID</label>
-            <input type="text" class="form-input" id="conn_org_id" placeholder="Required for Genesys">
+            <input type="text" class="form-input" id="conn_org_id">
+          </div>
+        </div>
+        <div id="tenantIdField" style="display:none;">
+          <div class="form-group">
+            <label for="conn_tenant_id">Tenant ID</label>
+            <input type="text" class="form-input" id="conn_tenant_id">
+          </div>
+        </div>
+        <div id="apiSecretField" style="display:none;">
+          <div class="form-group">
+            <label for="conn_api_secret">API Secret</label>
+            <input type="password" class="form-input" id="conn_api_secret">
+          </div>
+        </div>
+        <div id="databaseField" style="display:none;">
+          <div class="form-group">
+            <label for="conn_database">Database</label>
+            <input type="text" class="form-input" id="conn_database">
+          </div>
+        </div>
+        <div id="warehouseField" style="display:none;">
+          <div class="form-group">
+            <label for="conn_warehouse">Warehouse</label>
+            <input type="text" class="form-input" id="conn_warehouse">
+          </div>
+        </div>
+        <div id="schemaField" style="display:none;">
+          <div class="form-group">
+            <label for="conn_schema_name">Schema</label>
+            <input type="text" class="form-input" id="conn_schema_name">
+          </div>
+        </div>
+        <div id="projectIdField" style="display:none;">
+          <div class="form-group">
+            <label for="conn_project_id">Project ID</label>
+            <input type="text" class="form-input" id="conn_project_id">
+          </div>
+        </div>
+        <div id="datasetField" style="display:none;">
+          <div class="form-group">
+            <label for="conn_dataset">Dataset</label>
+            <input type="text" class="form-input" id="conn_dataset">
           </div>
         </div>
       </div>
@@ -754,8 +797,18 @@ function openConnModal(conn) {
   document.getElementById('conn_base_url').value = conn ? conn.base_url : '';
   document.getElementById('conn_auth_type').value = conn ? conn.auth_type : 'bearer';
   // Clear credential fields — never pre-fill
-  ['conn_access_token','conn_username','conn_password','conn_api_key','conn_client_id','conn_client_secret','conn_org_id']
+  ['conn_access_token','conn_username','conn_password','conn_api_key','conn_client_id','conn_client_secret','conn_org_id','conn_tenant_id','conn_api_secret','conn_database','conn_warehouse','conn_schema_name','conn_project_id','conn_dataset']
     .forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  // Pre-fill extra fields from saved config
+  if (conn && conn.config_json) {
+    try {
+      const cfg = typeof conn.config_json === 'string' ? JSON.parse(conn.config_json) : conn.config_json;
+      ['tenant_id','api_secret','database','warehouse','schema_name','project_id','dataset'].forEach(k => {
+        const el = document.getElementById('conn_' + k);
+        if (el && cfg[k]) el.value = cfg[k];
+      });
+    } catch(e) {}
+  }
   updateConnFields();
   toggleConnAuthFields();
   document.getElementById('connModal').style.display = 'flex';
@@ -777,8 +830,26 @@ function updateConnFields() {
     const labels = {bearer:'Bearer Token', basic:'Basic Auth', api_key:'API Key', oauth2:'OAuth2'};
     authSel.innerHTML += `<option value="${t}">${labels[t]||t}</option>`;
   });
-  // Show org_id field for Genesys
-  document.getElementById('orgIdField').style.display = (p.fields||[]).includes('org_id') ? 'block' : 'none';
+  const f = p.fields || [];
+  // Toggle extra fields based on provider config
+  const fieldMap = {
+    'org_id': 'orgIdField', 'tenant_id': 'tenantIdField', 'api_secret': 'apiSecretField',
+    'database': 'databaseField', 'warehouse': 'warehouseField', 'schema_name': 'schemaField',
+    'project_id': 'projectIdField', 'dataset': 'datasetField'
+  };
+  for (const [key, elId] of Object.entries(fieldMap)) {
+    const el = document.getElementById(elId);
+    if (el) el.style.display = f.includes(key) ? 'block' : 'none';
+  }
+  // Show/hide base_url field
+  const urlField = document.getElementById('conn_base_url')?.closest('.form-group');
+  if (urlField) urlField.style.display = f.includes('base_url') ? 'block' : 'none';
+  // Help text
+  const helpEl = document.getElementById('connHelpText');
+  if (helpEl) {
+    if (p.help) { helpEl.textContent = p.help; helpEl.style.display = 'block'; }
+    else { helpEl.style.display = 'none'; }
+  }
   toggleConnAuthFields();
 }
 
@@ -811,6 +882,13 @@ async function saveConn(e) {
       client_id: document.getElementById('conn_client_id').value,
       client_secret: document.getElementById('conn_client_secret').value,
       org_id: document.getElementById('conn_org_id').value,
+      tenant_id: document.getElementById('conn_tenant_id').value,
+      api_secret: document.getElementById('conn_api_secret').value,
+      database: document.getElementById('conn_database').value,
+      warehouse: document.getElementById('conn_warehouse').value,
+      schema_name: document.getElementById('conn_schema_name').value,
+      project_id: document.getElementById('conn_project_id').value,
+      dataset: document.getElementById('conn_dataset').value,
     };
     const res = await fetch('/settings/api-connections/save', {
       method: 'POST',
