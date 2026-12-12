@@ -1493,6 +1493,12 @@ def run_sync(app=None):
                             up, skip, errs = sync_call_volume(spreadsheet, tab_name=feed.sheet_tab, custom_mapping=custom_map)
                         elif feed.feed_type == "employees":
                             up, skip, errs = sync_employees(spreadsheet, tab_name=feed.sheet_tab, custom_mapping=custom_map)
+                            # Re-sync Employee.planning_unit_id from junction table
+                            try:
+                                from app.routes.people import _sync_planning_units
+                                _sync_planning_units()
+                            except Exception:
+                                pass
                         else:
                             up, skip, errs = sync_agent_activity(spreadsheet, tab_name=feed.sheet_tab, custom_mapping=custom_map)
 

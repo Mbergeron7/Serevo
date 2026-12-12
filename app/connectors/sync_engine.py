@@ -393,6 +393,20 @@ def _pw_sync_employees(sync_job, connection):
         time.sleep(0.05)
 
     db.session.commit()
+
+    # Re-sync Employee.planning_unit_id from the junction table (EmployeePlanningUnit)
+    # to fix any out-of-sync records. The junction table is the source of truth.
+    _update_progress(sync_job, "Syncing planning unit assignments...", total_emps, total_emps)
+    try:
+        from app.routes.people import _sync_planning_units
+        pu_fixed = _sync_planning_units()
+        if pu_fixed:
+            log.info(f"PW sync: re-synced {pu_fixed} employee planning unit assignments")
+            db.session.commit()
+    except Exception as e:
+        log.warning(f"PW sync: planning unit re-sync failed: {e}")
+        db.session.rollback()
+
     _update_progress(sync_job, "Complete", total_emps, total_emps,
                      f"{created} created, {updated} updated, {skipped} skipped")
     log.info(f"PW employee sync: {created} created, {updated} updated, {skipped} skipped")
