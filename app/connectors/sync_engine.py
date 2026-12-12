@@ -370,11 +370,7 @@ def _pw_sync_employees(sync_job, connection):
             existing.end_date = _parse_date(end_date_str) or existing.end_date
             existing.contract_type = ct_type or existing.contract_type
             existing.all_skills = ", ".join(all_skills_list) if all_skills_list else existing.all_skills
-            # Only update planning unit if:
-            # 1) Value mapping is configured (explicit mapping = intentional), OR
-            # 2) Employee currently has no PU assigned
-            pu_mapping_configured = bool(value_mapping.get("planning_unit"))
-            if serevo_pu_id and (pu_mapping_configured or not existing.planning_unit_id):
+            if serevo_pu_id:
                 existing.planning_unit_id = serevo_pu_id
             existing.email = existing.email  # don't overwrite if not provided
             updated += 1
