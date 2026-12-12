@@ -1495,10 +1495,11 @@ def net_staffing():
                 "summary": snap.get("summary", {}),
             })
 
+        last_interval = snap.get("current_interval", "") if results else ""
         return jsonify({
             "success": True,
             "lobs": results,
-            "current_interval": snap.get("current_interval", ""),
+            "current_interval": last_interval,
         })
 
     except Exception as e:

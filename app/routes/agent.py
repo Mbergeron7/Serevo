@@ -222,6 +222,8 @@ def cancel_time_off(entry_id):
 def api_my_schedule():
     user = get_current_user()
     emp = _get_agent_employee(user)
+    if not emp:
+        return jsonify(error="Employee not found"), 404
     is_demo = _is_demo()
 
     start_str = request.args.get("start", date.today().isoformat())
@@ -361,6 +363,8 @@ def submit_bid():
 
     user = get_current_user()
     emp = _get_agent_employee(user)
+    if not emp:
+        return jsonify(error="Employee not found"), 404
     data = request.get_json(force=True)
     post_id = data.get("shift_post_id")
     post = ShiftPost.query.get(post_id)
@@ -402,6 +406,8 @@ def my_bids():
         return jsonify(bids=[])
     user = get_current_user()
     emp = _get_agent_employee(user)
+    if not emp:
+        return jsonify(error="Employee not found"), 404
     bids = ShiftBid.query.filter_by(employee_id=emp.id).all()
     results = []
     for b in bids:
@@ -426,6 +432,8 @@ def cancel_bid(bid_id):
         return dg
     user = get_current_user()
     emp = _get_agent_employee(user)
+    if not emp:
+        return jsonify(error="Employee not found"), 404
     bid = ShiftBid.query.get(bid_id)
     if not bid or bid.employee_id != emp.id or bid.status != "pending":
         return jsonify(error="Cannot cancel"), 400
@@ -448,6 +456,8 @@ def submit_swap():
 
     user = get_current_user()
     emp = _get_agent_employee(user)
+    if not emp:
+        return jsonify(error="Employee not found"), 404
     data = request.get_json(force=True)
 
     my_sched_id = data.get("my_schedule_id")
@@ -489,6 +499,8 @@ def list_swaps():
 
     user = get_current_user()
     emp = _get_agent_employee(user)
+    if not emp:
+        return jsonify(error="Employee not found"), 404
     swaps = (
         ShiftSwapRequest.query
         .filter(
@@ -515,6 +527,8 @@ def accept_swap(swap_id):
 
     user = get_current_user()
     emp = _get_agent_employee(user)
+    if not emp:
+        return jsonify(error="Employee not found"), 404
     swap = ShiftSwapRequest.query.get(swap_id)
     if not swap or swap.status != "pending":
         return jsonify(error="Swap not available"), 400
@@ -543,6 +557,8 @@ def cancel_swap(swap_id):
         return dg
     user = get_current_user()
     emp = _get_agent_employee(user)
+    if not emp:
+        return jsonify(error="Employee not found"), 404
     swap = ShiftSwapRequest.query.get(swap_id)
     if not swap or swap.requester_id != emp.id or swap.status not in ("pending",):
         return jsonify(error="Cannot cancel"), 400
@@ -587,6 +603,8 @@ def signup_vto_ot():
 
     user = get_current_user()
     emp = _get_agent_employee(user)
+    if not emp:
+        return jsonify(error="Employee not found"), 404
     data = request.get_json(force=True)
     post_id = data.get("post_id")
     post = VTOOTPost.query.get(post_id)
@@ -631,6 +649,8 @@ def cancel_vto_ot():
         return dg
     user = get_current_user()
     emp = _get_agent_employee(user)
+    if not emp:
+        return jsonify(error="Employee not found"), 404
     data = request.get_json(force=True)
     post_id = data.get("post_id")
     signup = VTOOTSignup.query.filter_by(post_id=post_id, employee_id=emp.id).first()
@@ -659,6 +679,8 @@ def upcoming_shifts():
 
     user = get_current_user()
     emp = _get_agent_employee(user)
+    if not emp:
+        return jsonify(error="Employee not found"), 404
     today = date.today()
     end = today + timedelta(days=28)
     schedules = (
@@ -860,6 +882,8 @@ def my_quality():
 
     user = get_current_user()
     emp = _get_agent_employee(user)
+    if not emp:
+        return jsonify(error="Employee not found"), 404
 
     payload = request.get_json(silent=True) or {}
     days = int(payload.get("days", 90))

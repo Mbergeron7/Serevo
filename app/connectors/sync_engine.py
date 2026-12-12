@@ -177,17 +177,24 @@ def _cleanup_duplicate_assignments(db):
     from app.models import EmployeePlanningUnit, EmployeeContract
     removed = 0
 
-    # Clean duplicate active planning unit assignments per employee
+    # Clean duplicate active planning unit assignments per employee+PU combo
     # (same employee, same PU, both with no end date)
-    emps_with_pus = db.session.query(EmployeePlanningUnit.employee_id).filter(
+    dup_combos = db.session.query(
+        EmployeePlanningUnit.employee_id,
+        EmployeePlanningUnit.planning_unit_id,
+    ).filter(
         EmployeePlanningUnit.valid_to.is_(None)
-    ).group_by(EmployeePlanningUnit.employee_id).having(
+    ).group_by(
+        EmployeePlanningUnit.employee_id,
+        EmployeePlanningUnit.planning_unit_id,
+    ).having(
         db.func.count(EmployeePlanningUnit.id) > 1
     ).all()
 
-    for (emp_id,) in emps_with_pus:
+    for emp_id, pu_id in dup_combos:
         dupes = EmployeePlanningUnit.query.filter(
             EmployeePlanningUnit.employee_id == emp_id,
+            EmployeePlanningUnit.planning_unit_id == pu_id,
             EmployeePlanningUnit.valid_to.is_(None),
         ).order_by(EmployeePlanningUnit.valid_from.desc().nullslast(),
                     EmployeePlanningUnit.id.desc()).all()
@@ -198,15 +205,22 @@ def _cleanup_duplicate_assignments(db):
 
     # Clean duplicate active contracts per employee
     try:
-        emps_with_contracts = db.session.query(EmployeeContract.employee_id).filter(
+        dup_contracts = db.session.query(
+            EmployeeContract.employee_id,
+            EmployeeContract.contract_id,
+        ).filter(
             EmployeeContract.valid_to.is_(None)
-        ).group_by(EmployeeContract.employee_id).having(
+        ).group_by(
+            EmployeeContract.employee_id,
+            EmployeeContract.contract_id,
+        ).having(
             db.func.count(EmployeeContract.id) > 1
         ).all()
 
-        for (emp_id,) in emps_with_contracts:
+        for emp_id, contract_id in dup_contracts:
             dupes = EmployeeContract.query.filter(
                 EmployeeContract.employee_id == emp_id,
+                EmployeeContract.contract_id == contract_id,
                 EmployeeContract.valid_to.is_(None),
             ).order_by(EmployeeContract.valid_from.desc().nullslast(),
                         EmployeeContract.id.desc()).all()
@@ -241,14 +255,21 @@ def _upsert_planning_unit_assignment(db, employee_db_id, planning_unit_id, pw_as
     if current:
         if current.planning_unit_id != planning_unit_id:
             # Only update if PW assignment is newer than what Serevo already has
-            if pw_assignment_date and current.valid_from:
+            if pw_assignment_date:
                 try:
                     pw_date = datetime.strptime(pw_assignment_date, "%Y-%m-%d").date() if isinstance(pw_assignment_date, str) else pw_assignment_date
                 except Exception:
                     pw_date = None
-                if pw_date and pw_date < current.valid_from:
+                if pw_date and current.valid_from and pw_date < current.valid_from:
                     # PeopleWare data is older than Serevo — skip
                     return
+                if pw_date and not current.valid_from:
+                    # Serevo has no date — keep existing unless PW is clearly newer
+                    # (treat unknown date as "could be recent, don't overwrite")
+                    return
+            else:
+                # No PW assignment date — can't verify freshness, skip
+                return
             # End-date the old assignment and create a new one
             current.valid_to = today - timedelta(days=1)
             new_assign = EmployeePlanningUnit(
@@ -455,7 +476,7 @@ def _pw_sync_employees(sync_job, connection):
                 return None
 
         # Upsert into Serevo
-        existing = Employee.query.filter_by(employee_id=emp_id).first()
+        existing = Employee.query.filter_by(employee_id=emp_id, organization_id=org_id).first()
 
         if existing and existing.manually_edited:
             skipped += 1
