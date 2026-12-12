@@ -171,9 +171,10 @@ def _sync_peopleware(sync_job, connection):
         return {"status": "error", "error": f"Unsupported sync type '{sync_job.sync_type}' for PeopleWare"}
 
 
-def _upsert_planning_unit_assignment(db, employee_db_id, planning_unit_id):
+def _upsert_planning_unit_assignment(db, employee_db_id, planning_unit_id, pw_assignment_date=None):
     """Update or create the employee's primary planning unit assignment
     in the EmployeePlanningUnit junction table (the source of truth).
+    Only updates if the PeopleWare assignment is newer than what Serevo has.
     _sync_planning_units() then copies it to Employee.planning_unit_id."""
     from app.models import EmployeePlanningUnit
     today = date.today()
@@ -189,6 +190,15 @@ def _upsert_planning_unit_assignment(db, employee_db_id, planning_unit_id):
 
     if current:
         if current.planning_unit_id != planning_unit_id:
+            # Only update if PW assignment is newer than what Serevo already has
+            if pw_assignment_date and current.valid_from:
+                try:
+                    pw_date = datetime.strptime(pw_assignment_date, "%Y-%m-%d").date() if isinstance(pw_assignment_date, str) else pw_assignment_date
+                except Exception:
+                    pw_date = None
+                if pw_date and pw_date < current.valid_from:
+                    # PeopleWare data is older than Serevo — skip
+                    return
             # End-date the old assignment and create a new one
             current.valid_to = today - timedelta(days=1)
             new_assign = EmployeePlanningUnit(
@@ -320,6 +330,7 @@ def _pw_sync_employees(sync_job, connection):
 
         # Fetch per-employee details
         planning_unit_name = ""
+        pw_assign_date = None
         try:
             ar = session.get(f"{base_legacy}/employees/{emp_id}/planning_units",
                              headers=headers, timeout=TIMEOUT)
@@ -331,6 +342,9 @@ def _pw_sync_employees(sync_job, connection):
                     latest = assign_data[0]
                     pu_id = int(latest.get("planning_unit_id", 0))
                     planning_unit_name = pu_names.get(pu_id, "")
+                    pw_assign_date = (latest.get("assignment_date") or
+                                      latest.get("start_date") or
+                                      latest.get("valid_from") or "")
         except Exception:
             pass
 
@@ -412,7 +426,7 @@ def _pw_sync_employees(sync_job, connection):
             existing.email = existing.email  # don't overwrite if not provided
             # Update LOB via junction table (source of truth), not Employee.planning_unit_id directly
             if serevo_pu_id:
-                _upsert_planning_unit_assignment(db, existing.id, serevo_pu_id)
+                _upsert_planning_unit_assignment(db, existing.id, serevo_pu_id, pw_assign_date)
             updated += 1
         else:
             new_emp = Employee(
@@ -429,7 +443,7 @@ def _pw_sync_employees(sync_job, connection):
             db.session.add(new_emp)
             db.session.flush()  # get the ID for the junction table insert
             if serevo_pu_id:
-                _upsert_planning_unit_assignment(db, new_emp.id, serevo_pu_id)
+                _upsert_planning_unit_assignment(db, new_emp.id, serevo_pu_id, pw_assign_date)
             created += 1
 
         # Throttle to avoid hitting PW rate limits
