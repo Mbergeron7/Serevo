@@ -74,6 +74,7 @@ def _start_scheduler(app):
     try:
         from apscheduler.schedulers.background import BackgroundScheduler
         from app.routes.realtime_sync import run_sync
+        from app.routes.sync_jobs import run_due_sync_jobs
 
         scheduler = BackgroundScheduler(daemon=True)
         scheduler.add_job(
@@ -85,9 +86,19 @@ def _start_scheduler(app):
             replace_existing=True,
             max_instances=1,
         )
+        scheduler.add_job(
+            func=run_due_sync_jobs,
+            trigger="interval",
+            minutes=1,
+            id="sync_job_scheduler",
+            kwargs={"app": app},
+            replace_existing=True,
+            max_instances=1,
+        )
         scheduler.start()
         _scheduler_started = True
         log.info("Realtime auto-sync started (every 2 minutes)")
+        log.info("Sync job scheduler started (checks every 1 minute)")
     except ImportError:
         log.warning("APScheduler not installed — realtime auto-sync disabled. "
                      "Install with: pip install APScheduler")

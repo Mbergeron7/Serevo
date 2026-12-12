@@ -355,3 +355,116 @@ def _demo_sync_jobs():
             "last_error": "", "last_records": 0,
         },
     ]
+
+
+# ═══════════════════════════════════════════════════════════════
+# BACKGROUND SCHEDULER — runs due sync jobs automatically
+# ═══════════════════════════════════════════════════════════════
+
+def run_due_sync_jobs(app=None):
+    """Check all active sync jobs and run any that are due.
+    Called by APScheduler every minute."""
+    from flask import current_app
+    if app is None:
+        try:
+            app = current_app._get_current_object()
+        except RuntimeError:
+            return
+
+    with app.app_context():
+        from app.models import db, SyncJob, SyncLog
+        from app.connectors.sync_engine import run_sync_job
+        import traceback
+
+        now = datetime.utcnow()
+        jobs = SyncJob.query.filter_by(is_active=True).all()
+
+        for job in jobs:
+            if job.schedule_mode == "manual":
+                continue
+            if job.last_status == "running":
+                # Check if it's been stuck running for over 15 minutes
+                if job.last_run_at and (now - job.last_run_at).total_seconds() > 900:
+                    log.warning(f"Sync job {job.id} '{job.name}' stuck in running state for 15+ min, resetting")
+                    job.last_status = "error"
+                    job.last_error = "Job timed out (stuck in running state)"
+                    db.session.commit()
+                continue
+
+            # Determine if this job is due
+            is_due = False
+
+            if job.last_run_at is None:
+                # Never run before — run it now
+                is_due = True
+            elif job.schedule_mode == "interval":
+                interval_mins = job.schedule_interval_min or 60
+                elapsed = (now - job.last_run_at).total_seconds() / 60
+                if elapsed >= interval_mins:
+                    is_due = True
+            elif job.schedule_mode == "hourly":
+                elapsed = (now - job.last_run_at).total_seconds() / 60
+                if elapsed >= 60:
+                    is_due = True
+            elif job.schedule_mode == "daily":
+                # Check if we're past the scheduled time and haven't run today
+                schedule_time = job.schedule_time or "06:00"
+                try:
+                    h, m = [int(x) for x in schedule_time.split(":")]
+                except Exception:
+                    h, m = 6, 0
+                scheduled_today = now.replace(hour=h, minute=m, second=0, microsecond=0)
+                last_run_date = job.last_run_at.date() if job.last_run_at else None
+                if now >= scheduled_today and (last_run_date is None or last_run_date < now.date()):
+                    is_due = True
+
+            if not is_due:
+                continue
+
+            # Run the job
+            log.info(f"Scheduler: running sync job {job.id} '{job.name}' (schedule={job.schedule_mode})")
+
+            # Create log entry
+            log_entry = SyncLog(sync_job_id=job.id, status="running")
+            db.session.add(log_entry)
+            job.last_status = "running"
+            job.last_run_at = now
+            db.session.commit()
+            log_id = log_entry.id
+
+            try:
+                result = run_sync_job(job)
+
+                log_entry = SyncLog.query.get(log_id)
+                if log_entry:
+                    if result.get("status") == "success":
+                        log_entry.status = "success"
+                        log_entry.records_pulled = result.get("pulled", 0)
+                        log_entry.records_created = result.get("created", 0)
+                        log_entry.records_updated = result.get("updated", 0)
+                        log_entry.records_skipped = result.get("skipped", 0)
+                    else:
+                        log_entry.status = "error"
+                        log_entry.error_message = result.get("error", "")[:2000]
+                    log_entry.finished_at = datetime.utcnow()
+                db.session.commit()
+
+                log.info(f"Scheduler: sync job {job.id} '{job.name}' completed — "
+                         f"pulled={result.get('pulled',0)}, created={result.get('created',0)}, "
+                         f"updated={result.get('updated',0)}")
+
+            except Exception as e:
+                log.exception(f"Scheduler: sync job {job.id} '{job.name}' failed")
+                try:
+                    log_entry = SyncLog.query.get(log_id)
+                    if log_entry:
+                        log_entry.status = "error"
+                        log_entry.finished_at = datetime.utcnow()
+                        log_entry.error_message = str(e)[:2000]
+                    job_reload = SyncJob.query.get(job.id)
+                    if job_reload:
+                        job_reload.last_status = "error"
+                        job_reload.last_error = str(e)[:500]
+                    db.session.commit()
+                except Exception:
+                    db.session.rollback()
