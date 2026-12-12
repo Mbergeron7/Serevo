@@ -171,6 +171,45 @@ def _sync_peopleware(sync_job, connection):
         return {"status": "error", "error": f"Unsupported sync type '{sync_job.sync_type}' for PeopleWare"}
 
 
+def _upsert_planning_unit_assignment(db, employee_db_id, planning_unit_id):
+    """Update or create the employee's primary planning unit assignment
+    in the EmployeePlanningUnit junction table (the source of truth).
+    _sync_planning_units() then copies it to Employee.planning_unit_id."""
+    from app.models import EmployeePlanningUnit
+    today = date.today()
+    # Find current active assignment (no end date, started today or earlier)
+    current = EmployeePlanningUnit.query.filter(
+        EmployeePlanningUnit.employee_id == employee_db_id,
+        EmployeePlanningUnit.valid_to.is_(None),
+        db.or_(
+            EmployeePlanningUnit.valid_from.is_(None),
+            EmployeePlanningUnit.valid_from <= today,
+        ),
+    ).order_by(EmployeePlanningUnit.priority).first()
+
+    if current:
+        if current.planning_unit_id != planning_unit_id:
+            # End-date the old assignment and create a new one
+            current.valid_to = today - timedelta(days=1)
+            new_assign = EmployeePlanningUnit(
+                employee_id=employee_db_id,
+                planning_unit_id=planning_unit_id,
+                priority=1,
+                valid_from=today,
+            )
+            db.session.add(new_assign)
+        # else: already correct, do nothing
+    else:
+        # No current assignment — create one
+        new_assign = EmployeePlanningUnit(
+            employee_id=employee_db_id,
+            planning_unit_id=planning_unit_id,
+            priority=1,
+            valid_from=today,
+        )
+        db.session.add(new_assign)
+
+
 def _pw_sync_employees(sync_job, connection):
     """Pull employees from PeopleWare and upsert into Serevo."""
     from app.models import db, Employee, PlanningUnit, Contract
@@ -370,8 +409,10 @@ def _pw_sync_employees(sync_job, connection):
             existing.end_date = _parse_date(end_date_str) or existing.end_date
             existing.contract_type = ct_type or existing.contract_type
             existing.all_skills = ", ".join(all_skills_list) if all_skills_list else existing.all_skills
-            # Do NOT touch planning_unit_id — LOB assignments are managed by the roster/headcount feed
             existing.email = existing.email  # don't overwrite if not provided
+            # Update LOB via junction table (source of truth), not Employee.planning_unit_id directly
+            if serevo_pu_id:
+                _upsert_planning_unit_assignment(db, existing.id, serevo_pu_id)
             updated += 1
         else:
             new_emp = Employee(
@@ -382,11 +423,13 @@ def _pw_sync_employees(sync_job, connection):
                 status=status,
                 start_date=_parse_date(start_date_str),
                 end_date=_parse_date(end_date_str),
-                planning_unit_id=serevo_pu_id,
                 contract_type=ct_type or "Full-Time",
                 all_skills=", ".join(all_skills_list),
             )
             db.session.add(new_emp)
+            db.session.flush()  # get the ID for the junction table insert
+            if serevo_pu_id:
+                _upsert_planning_unit_assignment(db, new_emp.id, serevo_pu_id)
             created += 1
 
         # Throttle to avoid hitting PW rate limits
