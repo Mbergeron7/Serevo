@@ -1164,6 +1164,55 @@ async function refreshSyncJobsList(connId) {
     const typeLabels = {employees:'Employees',forecasts:'Forecasts',aht:'AHT',requirements:'Requirements',schedules:'Schedules',actuals:'Actuals'};
     const schedLabels = {manual:'Manual',interval:'Interval',hourly:'Hourly',daily:'Daily'};
     const statusColors = {new:'#9ca3af',running:'#3b82f6',success:'#22c55e',error:'#ef4444'};
+
+    function timeAgo(dateStr) {
+      if (!dateStr) return '';
+      // dateStr is "YYYY-MM-DD HH:MM" in UTC
+      const d = new Date(dateStr.replace(' ','T') + ':00Z');
+      const now = new Date();
+      const diffMs = now - d;
+      if (diffMs < 0) return 'just now';
+      const mins = Math.floor(diffMs / 60000);
+      if (mins < 1) return 'just now';
+      if (mins === 1) return '1 minute ago';
+      if (mins < 60) return mins + ' minutes ago';
+      const hrs = Math.floor(mins / 60);
+      if (hrs === 1) return '1 hour ago';
+      if (hrs < 24) return hrs + ' hours ago';
+      const days = Math.floor(hrs / 24);
+      if (days === 1) return '1 day ago';
+      return days + ' days ago';
+    }
+
+    function nextRunText(j) {
+      if (!j.is_active || j.schedule_mode === 'manual') return '';
+      if (!j.last_run_at) return 'Pending first run';
+      const lastRun = new Date(j.last_run_at.replace(' ','T') + ':00Z');
+      let nextRun;
+      if (j.schedule_mode === 'interval') {
+        nextRun = new Date(lastRun.getTime() + (j.schedule_interval_min || 60) * 60000);
+      } else if (j.schedule_mode === 'hourly') {
+        nextRun = new Date(lastRun.getTime() + 3600000);
+      } else if (j.schedule_mode === 'daily') {
+        const [h, m] = (j.schedule_time || '06:00').split(':').map(Number);
+        nextRun = new Date(lastRun);
+        nextRun.setUTCHours(h, m, 0, 0);
+        if (nextRun <= lastRun) nextRun.setUTCDate(nextRun.getUTCDate() + 1);
+      } else {
+        return '';
+      }
+      const now = new Date();
+      const diffMs = nextRun - now;
+      if (diffMs <= 0) return 'Due now';
+      const mins = Math.floor(diffMs / 60000);
+      if (mins < 1) return 'Due now';
+      if (mins === 1) return 'Next run: in 1 minute';
+      if (mins < 60) return 'Next run: in ' + mins + ' minutes';
+      const hrs = Math.floor(mins / 60);
+      const remMins = mins % 60;
+      if (hrs < 24) return 'Next run: in ' + hrs + 'h ' + remMins + 'm';
+      return 'Next run: ' + nextRun.toLocaleString();
+    }
     listEl.innerHTML = d.jobs.map(j => `
       <div class="card" style="margin-bottom:.75rem;padding:1rem;">
         <div style="display:flex;justify-content:space-between;align-items:start;flex-wrap:wrap;gap:.5rem;">
@@ -1194,11 +1243,12 @@ async function refreshSyncJobsList(connId) {
             `}
           </div>
         ` : ''}
-        <div style="font-size:.8rem;color:var(--text-muted);margin-top:4px;">
-          Schedule: ${schedLabels[j.schedule_mode]||j.schedule_mode}${j.schedule_mode==='interval' ? ' (every '+j.schedule_interval_min+'min)' : ''}${j.schedule_mode==='daily' ? ' at '+j.schedule_time : ''}
-          ${j.last_run_at ? ' · Last run: '+j.last_run_at : ''}
-          · Conflict: ${j.conflict_mode}
-          · ${Object.keys(j.field_mapping||{}).length} field(s) mapped
+        <div style="display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;font-size:.8rem;color:var(--text-muted);margin-top:8px;">
+          <span>📅 Schedule: <strong>${schedLabels[j.schedule_mode]||j.schedule_mode}</strong>${j.schedule_mode==='interval' ? ' (every '+j.schedule_interval_min+' min)' : ''}${j.schedule_mode==='daily' ? ' at '+j.schedule_time : ''}</span>
+          ${j.last_run_at ? `<span>⏱ Last imported: <strong>${timeAgo(j.last_run_at)}</strong></span>` : '<span>⏱ Not yet run</span>'}
+          ${nextRunText(j) ? `<span>⏭ ${nextRunText(j)}</span>` : ''}
+          <span>🔄 Conflict: ${j.conflict_mode}</span>
+          <span>🔗 ${Object.keys(j.field_mapping||{}).length} field(s) mapped</span>
         </div>
         <div style="display:flex;gap:.5rem;margin-top:.75rem;flex-wrap:wrap;">
           <button class="btn btn-sm btn-primary" onclick="runSyncJob(${j.id})">▶ Run Now</button>
