@@ -370,8 +370,7 @@ def _pw_sync_employees(sync_job, connection):
             existing.end_date = _parse_date(end_date_str) or existing.end_date
             existing.contract_type = ct_type or existing.contract_type
             existing.all_skills = ", ".join(all_skills_list) if all_skills_list else existing.all_skills
-            if serevo_pu_id:
-                existing.planning_unit_id = serevo_pu_id
+            # Do NOT touch planning_unit_id — LOB assignments are managed by the roster/headcount feed
             existing.email = existing.email  # don't overwrite if not provided
             updated += 1
         else:
