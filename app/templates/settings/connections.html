@@ -1184,9 +1184,9 @@ async function refreshSyncJobsList(connId) {
       return days + ' days ago';
     }
 
-    function nextRunText(j) {
-      if (!j.is_active || j.schedule_mode === 'manual') return '';
-      if (!j.last_run_at) return 'Pending first run';
+    function getNextRunMs(j) {
+      if (!j.is_active || j.schedule_mode === 'manual') return null;
+      if (!j.last_run_at) return null;
       const lastRun = new Date(j.last_run_at.replace(' ','T') + ':00Z');
       let nextRun;
       if (j.schedule_mode === 'interval') {
@@ -1199,19 +1199,20 @@ async function refreshSyncJobsList(connId) {
         nextRun.setUTCHours(h, m, 0, 0);
         if (nextRun <= lastRun) nextRun.setUTCDate(nextRun.getUTCDate() + 1);
       } else {
-        return '';
+        return null;
       }
-      const now = new Date();
-      const diffMs = nextRun - now;
-      if (diffMs <= 0) return 'Due now';
-      const mins = Math.floor(diffMs / 60000);
-      if (mins < 1) return 'Due now';
-      if (mins === 1) return 'Next run: in 1 minute';
-      if (mins < 60) return 'Next run: in ' + mins + ' minutes';
-      const hrs = Math.floor(mins / 60);
-      const remMins = mins % 60;
-      if (hrs < 24) return 'Next run: in ' + hrs + 'h ' + remMins + 'm';
-      return 'Next run: ' + nextRun.toLocaleString();
+      return nextRun.getTime();
+    }
+
+    function formatCountdown(ms) {
+      if (ms <= 0) return 'Due now';
+      const totalSecs = Math.floor(ms / 1000);
+      const hrs = Math.floor(totalSecs / 3600);
+      const mins = Math.floor((totalSecs % 3600) / 60);
+      const secs = totalSecs % 60;
+      if (hrs > 0) return `${hrs}h ${String(mins).padStart(2,'0')}m ${String(secs).padStart(2,'0')}s`;
+      if (mins > 0) return `${mins}m ${String(secs).padStart(2,'0')}s`;
+      return `${secs}s`;
     }
     listEl.innerHTML = d.jobs.map(j => `
       <div class="card" style="margin-bottom:.75rem;padding:1rem;">
@@ -1246,7 +1247,7 @@ async function refreshSyncJobsList(connId) {
         <div style="display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;font-size:.8rem;color:var(--text-muted);margin-top:8px;">
           <span>📅 Schedule: <strong>${schedLabels[j.schedule_mode]||j.schedule_mode}</strong>${j.schedule_mode==='interval' ? ' (every '+j.schedule_interval_min+' min)' : ''}${j.schedule_mode==='daily' ? ' at '+j.schedule_time : ''}</span>
           ${j.last_run_at ? `<span>⏱ Last imported: <strong>${timeAgo(j.last_run_at)}</strong></span>` : '<span>⏱ Not yet run</span>'}
-          ${nextRunText(j) ? `<span>⏭ ${nextRunText(j)}</span>` : ''}
+          ${getNextRunMs(j) ? `<span class="sj-countdown" data-next="${getNextRunMs(j)}">⏭ Next run: ${formatCountdown(getNextRunMs(j) - Date.now())}</span>` : (j.is_active && j.schedule_mode !== 'manual' && !j.last_run_at ? '<span>⏭ Pending first run</span>' : '')}
           <span>🔄 Conflict: ${j.conflict_mode}</span>
           <span>🔗 ${Object.keys(j.field_mapping||{}).length} field(s) mapped</span>
         </div>
@@ -1263,6 +1264,20 @@ async function refreshSyncJobsList(connId) {
     listEl.innerHTML = '<p style="color:#ef4444;">Failed to load sync jobs.</p>';
   }
 }
+
+// ── Countdown timer — ticks every second ──
+setInterval(() => {
+  document.querySelectorAll('.sj-countdown').forEach(el => {
+    const nextMs = parseInt(el.dataset.next);
+    if (!nextMs) return;
+    const diff = nextMs - Date.now();
+    if (diff <= 0) {
+      el.innerHTML = '⏭ <strong style="color:var(--brand-accent);">Due now</strong>';
+    } else {
+      el.textContent = '⏭ Next run: ' + formatCountdown(diff);
+    }
+  });
+}, 1000);
 
 // ── Sync Job Editor ──
 let SJ_EDITING = null;
