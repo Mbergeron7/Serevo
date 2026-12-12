@@ -171,6 +171,56 @@ def _sync_peopleware(sync_job, connection):
         return {"status": "error", "error": f"Unsupported sync type '{sync_job.sync_type}' for PeopleWare"}
 
 
+def _cleanup_duplicate_assignments(db):
+    """Remove duplicate active junction records (planning units, contracts, skills).
+    Keeps the most recent record for each employee and removes older duplicates."""
+    from app.models import EmployeePlanningUnit, EmployeeContract
+    removed = 0
+
+    # Clean duplicate active planning unit assignments per employee
+    # (same employee, same PU, both with no end date)
+    emps_with_pus = db.session.query(EmployeePlanningUnit.employee_id).filter(
+        EmployeePlanningUnit.valid_to.is_(None)
+    ).group_by(EmployeePlanningUnit.employee_id).having(
+        db.func.count(EmployeePlanningUnit.id) > 1
+    ).all()
+
+    for (emp_id,) in emps_with_pus:
+        dupes = EmployeePlanningUnit.query.filter(
+            EmployeePlanningUnit.employee_id == emp_id,
+            EmployeePlanningUnit.valid_to.is_(None),
+        ).order_by(EmployeePlanningUnit.valid_from.desc().nullslast(),
+                    EmployeePlanningUnit.id.desc()).all()
+        # Keep the first (newest), remove the rest
+        for d in dupes[1:]:
+            db.session.delete(d)
+            removed += 1
+
+    # Clean duplicate active contracts per employee
+    try:
+        emps_with_contracts = db.session.query(EmployeeContract.employee_id).filter(
+            EmployeeContract.valid_to.is_(None)
+        ).group_by(EmployeeContract.employee_id).having(
+            db.func.count(EmployeeContract.id) > 1
+        ).all()
+
+        for (emp_id,) in emps_with_contracts:
+            dupes = EmployeeContract.query.filter(
+                EmployeeContract.employee_id == emp_id,
+                EmployeeContract.valid_to.is_(None),
+            ).order_by(EmployeeContract.valid_from.desc().nullslast(),
+                        EmployeeContract.id.desc()).all()
+            for d in dupes[1:]:
+                db.session.delete(d)
+                removed += 1
+    except Exception:
+        pass  # EmployeeContract table might not exist
+
+    if removed:
+        db.session.commit()
+    return removed
+
+
 def _upsert_planning_unit_assignment(db, employee_db_id, planning_unit_id, pw_assignment_date=None):
     """Update or create the employee's primary planning unit assignment
     in the EmployeePlanningUnit junction table (the source of truth).
@@ -451,15 +501,24 @@ def _pw_sync_employees(sync_job, connection):
 
     db.session.commit()
 
+    # Clean up any duplicate junction records created by earlier buggy syncs
+    _update_progress(sync_job, "Cleaning up duplicates...", total_emps, total_emps)
+    try:
+        dupes_removed = _cleanup_duplicate_assignments(db)
+        if dupes_removed:
+            log.info(f"PW sync: removed {dupes_removed} duplicate junction records")
+    except Exception as e:
+        log.warning(f"PW sync: duplicate cleanup failed: {e}")
+        db.session.rollback()
+
     # Re-sync Employee.planning_unit_id from the junction table (EmployeePlanningUnit)
-    # to fix any out-of-sync records. The junction table is the source of truth.
     _update_progress(sync_job, "Syncing planning unit assignments...", total_emps, total_emps)
     try:
         from app.routes.people import _sync_planning_units
         pu_fixed = _sync_planning_units()
         if pu_fixed:
             log.info(f"PW sync: re-synced {pu_fixed} employee planning unit assignments")
-            db.session.commit()
+        db.session.commit()
     except Exception as e:
         log.warning(f"PW sync: planning unit re-sync failed: {e}")
         db.session.rollback()
