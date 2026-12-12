@@ -704,6 +704,7 @@ def profile_assign():
                     emp = Employee.query.get(emp_id)
                     if emp and emp.planning_unit_id != item_id:
                         emp.planning_unit_id = item_id
+                        emp.manually_edited = True
                 # Transfer schedules from effective date onward
                 if old_pu_id_before != item_id:
                     Schedule.query.filter(
@@ -729,6 +730,7 @@ def profile_assign():
                     emp = Employee.query.get(emp_id)
                     if emp:
                         emp.planning_unit_id = item_id
+                        emp.manually_edited = True
                 # Transfer schedules from effective date onward
                 Schedule.query.filter(
                     Schedule.employee_id == emp_id,
