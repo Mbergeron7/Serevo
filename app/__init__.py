@@ -355,13 +355,10 @@ def create_app():
             removed = 0
             log.info("Startup dedup: starting duplicate assignment cleanup...")
 
-            # Duplicate active contracts: same employee + multiple active contracts (by name)
-            # The PW sync created duplicate Contract RECORDS with the same name,
-            # so we need to find employees with >1 active contract assignment and
-            # deduplicate by contract name, keeping the newest junction record.
+            # Duplicate active contracts: keep only ONE active contract per employee
+            # The PW sync created duplicate Contract records with the same name but
+            # different IDs. Keep the newest assignment, remove all others.
             try:
-                from app.models import Contract
-                # Find employees with >1 active contract assignment
                 emps_with_multi = db.session.query(
                     EmployeeContract.employee_id,
                 ).filter(
@@ -377,28 +374,16 @@ def create_app():
                         EmployeeContract.valid_to.is_(None),
                     ).order_by(EmployeeContract.valid_from.desc().nullslast(),
                                EmployeeContract.id.desc()).all()
-                    # Group by contract name
-                    by_name = {}
-                    for a in assigns:
-                        c = Contract.query.get(a.contract_id) if a.contract_id else None
-                        name = c.name.strip() if c and c.name else str(a.contract_id)
-                        by_name.setdefault(name, []).append(a)
-                    # Log first few for debugging
-                    if len(emps_with_multi) <= 3 or emp_id == emps_with_multi[0][0]:
-                        log.info(f"Startup dedup: emp {emp_id} has {len(assigns)} contracts, names: {list(by_name.keys())}, group sizes: {[len(v) for v in by_name.values()]}")
-                    # For each name group with >1 assignment, keep newest, delete rest
-                    for name, group in by_name.items():
-                        if len(group) > 1:
-                            for d in group[1:]:
-                                db.session.delete(d)
-                                removed += 1
+                    # Keep newest, delete all others
+                    for d in assigns[1:]:
+                        db.session.delete(d)
+                        removed += 1
             except Exception as ce:
                 log.warning(f"Contract dedup error: {ce}")
                 db.session.rollback()
 
-            # Duplicate active planning units: same employee + multiple active PU assignments
+            # Duplicate active PU: keep only ONE active planning unit per employee
             try:
-                from app.models import PlanningUnit
                 emps_with_multi_pu = db.session.query(
                     EmployeePlanningUnit.employee_id,
                 ).filter(
@@ -414,16 +399,9 @@ def create_app():
                         EmployeePlanningUnit.valid_to.is_(None),
                     ).order_by(EmployeePlanningUnit.valid_from.desc().nullslast(),
                                EmployeePlanningUnit.id.desc()).all()
-                    by_name = {}
-                    for a in assigns:
-                        pu = PlanningUnit.query.get(a.planning_unit_id) if a.planning_unit_id else None
-                        name = pu.name if pu else str(a.planning_unit_id)
-                        by_name.setdefault(name, []).append(a)
-                    for name, group in by_name.items():
-                        if len(group) > 1:
-                            for d in group[1:]:
-                                db.session.delete(d)
-                                removed += 1
+                    for d in assigns[1:]:
+                        db.session.delete(d)
+                        removed += 1
             except Exception as pe:
                 log.warning(f"PU dedup error: {pe}")
                 db.session.rollback()
