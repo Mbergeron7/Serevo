@@ -381,8 +381,11 @@ def create_app():
                     by_name = {}
                     for a in assigns:
                         c = Contract.query.get(a.contract_id) if a.contract_id else None
-                        name = c.name if c else str(a.contract_id)
+                        name = c.name.strip() if c and c.name else str(a.contract_id)
                         by_name.setdefault(name, []).append(a)
+                    # Log first few for debugging
+                    if len(emps_with_multi) <= 3 or emp_id == emps_with_multi[0][0]:
+                        log.info(f"Startup dedup: emp {emp_id} has {len(assigns)} contracts, names: {list(by_name.keys())}, group sizes: {[len(v) for v in by_name.values()]}")
                     # For each name group with >1 assignment, keep newest, delete rest
                     for name, group in by_name.items():
                         if len(group) > 1:
