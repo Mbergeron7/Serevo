@@ -1934,30 +1934,27 @@ def _import_employees(rows):
         contract_start_val = _get_val(row, "Contract Start")
         contract_end_val   = _get_val(row, "Contract End")
         if emp.contract_id and (contract_start_val or contract_end_val):
-            # First check for ANY active contract assignment for this employee
+            # Check for ANY existing contract assignment for this employee (active or not)
             ec = EmployeeContract.query.filter_by(
                 employee_id=emp.id, contract_id=emp.contract_id
             ).first()
             if not ec:
-                # Also check for an active assignment with a different contract_id
-                # (happens when Contract record was recreated with a new ID)
-                existing_active = EmployeeContract.query.filter(
-                    EmployeeContract.employee_id == emp.id,
-                    EmployeeContract.valid_to.is_(None),
-                ).first()
-                if existing_active:
-                    # Update the existing assignment to point to the current contract
-                    existing_active.contract_id = emp.contract_id
-                    ec = existing_active
+                # Check for assignment with a different contract_id — update it
+                existing = EmployeeContract.query.filter_by(
+                    employee_id=emp.id,
+                ).order_by(EmployeeContract.id.desc()).first()
+                if existing:
+                    existing.contract_id = emp.contract_id
+                    ec = existing
                 else:
                     ec = EmployeeContract(employee_id=emp.id, contract_id=emp.contract_id)
                     db.session.add(ec)
-                cs = _clean_date(contract_start_val)
-                ce = _clean_date(contract_end_val)
-                if cs:
-                    ec.valid_from = cs
-                if ce:
-                    ec.valid_to = ce
+            cs = _clean_date(contract_start_val)
+            ce = _clean_date(contract_end_val)
+            if cs:
+                ec.valid_from = cs
+            if ce:
+                ec.valid_to = ce
 
         # ── Junction tables: planning unit assignment ──
         pu_start_val = _get_val(row, "Planning Unit Start Date") or _get_val(row, "Start Date")
@@ -1967,14 +1964,12 @@ def _import_employees(rows):
                 employee_id=emp.id, planning_unit_id=emp.planning_unit_id
             ).first()
             if not epu:
-                # Check for active assignment with a different PU ID
-                existing_active = EmployeePlanningUnit.query.filter(
-                    EmployeePlanningUnit.employee_id == emp.id,
-                    EmployeePlanningUnit.valid_to.is_(None),
-                ).first()
-                if existing_active:
-                    existing_active.planning_unit_id = emp.planning_unit_id
-                    epu = existing_active
+                existing = EmployeePlanningUnit.query.filter_by(
+                    employee_id=emp.id,
+                ).order_by(EmployeePlanningUnit.id.desc()).first()
+                if existing:
+                    existing.planning_unit_id = emp.planning_unit_id
+                    epu = existing
                 else:
                     epu = EmployeePlanningUnit(
                         employee_id=emp.id,
@@ -1982,12 +1977,12 @@ def _import_employees(rows):
                         priority=1,
                     )
                     db.session.add(epu)
-                ps = _clean_date(pu_start_val)
-                pe = _clean_date(pu_end_val)
-                if ps:
-                    epu.valid_from = ps
-                if pe:
-                    epu.valid_to = pe
+            ps = _clean_date(pu_start_val)
+            pe = _clean_date(pu_end_val)
+            if ps:
+                epu.valid_from = ps
+            if pe:
+                epu.valid_to = pe
             else:
                 # Update existing assignment's dates if provided
                 ps = _clean_date(pu_start_val)
