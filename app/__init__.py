@@ -347,6 +347,102 @@ def create_app():
         except Exception:
             pass
 
+    # ── One-time cleanup: remove duplicate active contract & planning unit assignments ──
+    try:
+        with app.app_context():
+            from app.models import EmployeeContract, EmployeePlanningUnit
+            from sqlalchemy import func
+            removed = 0
+
+            # Duplicate active contracts: same employee + same contract + both no end date
+            try:
+                dup_contracts = db.session.query(
+                    EmployeeContract.employee_id,
+                    EmployeeContract.contract_id,
+                ).filter(
+                    EmployeeContract.valid_to.is_(None)
+                ).group_by(
+                    EmployeeContract.employee_id,
+                    EmployeeContract.contract_id,
+                ).having(func.count(EmployeeContract.id) > 1).all()
+
+                for emp_id, contract_id in dup_contracts:
+                    dupes = EmployeeContract.query.filter(
+                        EmployeeContract.employee_id == emp_id,
+                        EmployeeContract.contract_id == contract_id,
+                        EmployeeContract.valid_to.is_(None),
+                    ).order_by(EmployeeContract.valid_from.desc().nullslast(),
+                               EmployeeContract.id.desc()).all()
+                    for d in dupes[1:]:
+                        db.session.delete(d)
+                        removed += 1
+            except Exception as ce:
+                log.warning(f"Contract dedup error: {ce}")
+                db.session.rollback()
+
+            # Duplicate active planning units: same employee + same PU + both no end date
+            try:
+                dup_pus = db.session.query(
+                    EmployeePlanningUnit.employee_id,
+                    EmployeePlanningUnit.planning_unit_id,
+                ).filter(
+                    EmployeePlanningUnit.valid_to.is_(None)
+                ).group_by(
+                    EmployeePlanningUnit.employee_id,
+                    EmployeePlanningUnit.planning_unit_id,
+                ).having(func.count(EmployeePlanningUnit.id) > 1).all()
+
+                for emp_id, pu_id in dup_pus:
+                    dupes = EmployeePlanningUnit.query.filter(
+                        EmployeePlanningUnit.employee_id == emp_id,
+                        EmployeePlanningUnit.planning_unit_id == pu_id,
+                        EmployeePlanningUnit.valid_to.is_(None),
+                    ).order_by(EmployeePlanningUnit.valid_from.desc().nullslast(),
+                               EmployeePlanningUnit.id.desc()).all()
+                    for d in dupes[1:]:
+                        db.session.delete(d)
+                        removed += 1
+            except Exception as pe:
+                log.warning(f"PU dedup error: {pe}")
+                db.session.rollback()
+
+            # Duplicate active selection memberships: same employee + same selection + both no end date
+            try:
+                from app.models import SelectionMember
+                dup_sels = db.session.query(
+                    SelectionMember.employee_id,
+                    SelectionMember.selection_id,
+                ).filter(
+                    SelectionMember.valid_to.is_(None)
+                ).group_by(
+                    SelectionMember.employee_id,
+                    SelectionMember.selection_id,
+                ).having(func.count(SelectionMember.id) > 1).all()
+
+                for emp_id, sel_id in dup_sels:
+                    dupes = SelectionMember.query.filter(
+                        SelectionMember.employee_id == emp_id,
+                        SelectionMember.selection_id == sel_id,
+                        SelectionMember.valid_to.is_(None),
+                    ).order_by(SelectionMember.valid_from.desc().nullslast(),
+                               SelectionMember.id.desc()).all()
+                    for d in dupes[1:]:
+                        db.session.delete(d)
+                        removed += 1
+            except Exception as se:
+                log.warning(f"Selection dedup error: {se}")
+                db.session.rollback()
+
+            if removed:
+                db.session.commit()
+                log.info(f"Startup dedup: removed {removed} duplicate active assignments")
+    except Exception as e:
+        log.warning(f"Startup dedup failed: {e}")
+        try:
+            db.session.rollback()
+        except Exception:
+            pass
+
     # ---- inject brand variables into every template ----
     @app.context_processor
     def inject_brand():
