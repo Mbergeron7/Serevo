@@ -353,6 +353,7 @@ def create_app():
             from app.models import EmployeeContract, EmployeePlanningUnit
             from sqlalchemy import func
             removed = 0
+            log.info("Startup dedup: starting duplicate assignment cleanup...")
 
             # Duplicate active contracts: same employee + same contract + both no end date
             try:
@@ -365,6 +366,7 @@ def create_app():
                     EmployeeContract.employee_id,
                     EmployeeContract.contract_id,
                 ).having(func.count(EmployeeContract.id) > 1).all()
+                log.info(f"Startup dedup: found {len(dup_contracts)} employee+contract combos with duplicates")
 
                 for emp_id, contract_id in dup_contracts:
                     dupes = EmployeeContract.query.filter(
@@ -436,8 +438,12 @@ def create_app():
             if removed:
                 db.session.commit()
                 log.info(f"Startup dedup: removed {removed} duplicate active assignments")
+            else:
+                log.info("Startup dedup: no duplicates found")
     except Exception as e:
         log.warning(f"Startup dedup failed: {e}")
+        import traceback
+        log.warning(traceback.format_exc())
         try:
             db.session.rollback()
         except Exception:
