@@ -355,82 +355,104 @@ def create_app():
             removed = 0
             log.info("Startup dedup: starting duplicate assignment cleanup...")
 
-            # Duplicate active contracts: same employee + same contract + both no end date
+            # Duplicate active contracts: same employee + multiple active contracts (by name)
+            # The PW sync created duplicate Contract RECORDS with the same name,
+            # so we need to find employees with >1 active contract assignment and
+            # deduplicate by contract name, keeping the newest junction record.
             try:
-                dup_contracts = db.session.query(
+                from app.models import Contract
+                # Find employees with >1 active contract assignment
+                emps_with_multi = db.session.query(
                     EmployeeContract.employee_id,
-                    EmployeeContract.contract_id,
                 ).filter(
                     EmployeeContract.valid_to.is_(None)
                 ).group_by(
                     EmployeeContract.employee_id,
-                    EmployeeContract.contract_id,
                 ).having(func.count(EmployeeContract.id) > 1).all()
-                log.info(f"Startup dedup: found {len(dup_contracts)} employee+contract combos with duplicates")
+                log.info(f"Startup dedup: found {len(emps_with_multi)} employees with multiple active contracts")
 
-                for emp_id, contract_id in dup_contracts:
-                    dupes = EmployeeContract.query.filter(
+                for (emp_id,) in emps_with_multi:
+                    assigns = EmployeeContract.query.filter(
                         EmployeeContract.employee_id == emp_id,
-                        EmployeeContract.contract_id == contract_id,
                         EmployeeContract.valid_to.is_(None),
                     ).order_by(EmployeeContract.valid_from.desc().nullslast(),
                                EmployeeContract.id.desc()).all()
-                    for d in dupes[1:]:
-                        db.session.delete(d)
-                        removed += 1
+                    # Group by contract name
+                    by_name = {}
+                    for a in assigns:
+                        c = Contract.query.get(a.contract_id) if a.contract_id else None
+                        name = c.name if c else str(a.contract_id)
+                        by_name.setdefault(name, []).append(a)
+                    # For each name group with >1 assignment, keep newest, delete rest
+                    for name, group in by_name.items():
+                        if len(group) > 1:
+                            for d in group[1:]:
+                                db.session.delete(d)
+                                removed += 1
             except Exception as ce:
                 log.warning(f"Contract dedup error: {ce}")
                 db.session.rollback()
 
-            # Duplicate active planning units: same employee + same PU + both no end date
+            # Duplicate active planning units: same employee + multiple active PU assignments
             try:
-                dup_pus = db.session.query(
+                from app.models import PlanningUnit
+                emps_with_multi_pu = db.session.query(
                     EmployeePlanningUnit.employee_id,
-                    EmployeePlanningUnit.planning_unit_id,
                 ).filter(
                     EmployeePlanningUnit.valid_to.is_(None)
                 ).group_by(
                     EmployeePlanningUnit.employee_id,
-                    EmployeePlanningUnit.planning_unit_id,
                 ).having(func.count(EmployeePlanningUnit.id) > 1).all()
+                log.info(f"Startup dedup: found {len(emps_with_multi_pu)} employees with multiple active PU assignments")
 
-                for emp_id, pu_id in dup_pus:
-                    dupes = EmployeePlanningUnit.query.filter(
+                for (emp_id,) in emps_with_multi_pu:
+                    assigns = EmployeePlanningUnit.query.filter(
                         EmployeePlanningUnit.employee_id == emp_id,
-                        EmployeePlanningUnit.planning_unit_id == pu_id,
                         EmployeePlanningUnit.valid_to.is_(None),
                     ).order_by(EmployeePlanningUnit.valid_from.desc().nullslast(),
                                EmployeePlanningUnit.id.desc()).all()
-                    for d in dupes[1:]:
-                        db.session.delete(d)
-                        removed += 1
+                    by_name = {}
+                    for a in assigns:
+                        pu = PlanningUnit.query.get(a.planning_unit_id) if a.planning_unit_id else None
+                        name = pu.name if pu else str(a.planning_unit_id)
+                        by_name.setdefault(name, []).append(a)
+                    for name, group in by_name.items():
+                        if len(group) > 1:
+                            for d in group[1:]:
+                                db.session.delete(d)
+                                removed += 1
             except Exception as pe:
                 log.warning(f"PU dedup error: {pe}")
                 db.session.rollback()
 
-            # Duplicate active selection memberships: same employee + same selection + both no end date
+            # Duplicate active selection memberships
             try:
-                from app.models import SelectionMember
-                dup_sels = db.session.query(
+                from app.models import SelectionMember, Selection
+                emps_with_multi_sel = db.session.query(
                     SelectionMember.employee_id,
-                    SelectionMember.selection_id,
                 ).filter(
                     SelectionMember.valid_to.is_(None)
                 ).group_by(
                     SelectionMember.employee_id,
-                    SelectionMember.selection_id,
                 ).having(func.count(SelectionMember.id) > 1).all()
+                log.info(f"Startup dedup: found {len(emps_with_multi_sel)} employees with multiple active selections")
 
-                for emp_id, sel_id in dup_sels:
-                    dupes = SelectionMember.query.filter(
+                for (emp_id,) in emps_with_multi_sel:
+                    assigns = SelectionMember.query.filter(
                         SelectionMember.employee_id == emp_id,
-                        SelectionMember.selection_id == sel_id,
                         SelectionMember.valid_to.is_(None),
                     ).order_by(SelectionMember.valid_from.desc().nullslast(),
                                SelectionMember.id.desc()).all()
-                    for d in dupes[1:]:
-                        db.session.delete(d)
-                        removed += 1
+                    by_name = {}
+                    for a in assigns:
+                        sel = Selection.query.get(a.selection_id) if a.selection_id else None
+                        name = sel.name if sel else str(a.selection_id)
+                        by_name.setdefault(name, []).append(a)
+                    for name, group in by_name.items():
+                        if len(group) > 1:
+                            for d in group[1:]:
+                                db.session.delete(d)
+                                removed += 1
             except Exception as se:
                 log.warning(f"Selection dedup error: {se}")
                 db.session.rollback()
