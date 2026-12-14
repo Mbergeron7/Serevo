@@ -1990,6 +1990,54 @@ def employees_for_lob():
                     "lob": (e.get("Latest Skill Name") or "").strip(),
                 })
 
+        # ── Apply Selection / Skill / Shift-Sequence filters ──
+        if selection_id or skill_id or shift_sequence_id:
+            from app.models import (SelectionMember, SkillMapping,
+                                    EmployeeShiftSequence)
+            # Collect the PW employee IDs from the list
+            pw_ids = [str(e.get("employee_id", "")) for e in emps]
+            # Map PW employee_id → DB Employee.id
+            db_emps = Employee.query.filter(
+                Employee.employee_id.in_(pw_ids)
+            ).all()
+            pw_to_db = {str(e.employee_id): e.id for e in db_emps}
+
+            allowed_pw_ids = None  # None = no restriction yet
+
+            if selection_id:
+                member_db_ids = {sm.employee_id for sm in
+                    SelectionMember.query.filter_by(
+                        selection_id=int(selection_id)
+                    ).filter(SelectionMember.valid_to.is_(None)).all()}
+                sel_pw = {pw for pw, dbid in pw_to_db.items()
+                          if dbid in member_db_ids}
+                allowed_pw_ids = sel_pw if allowed_pw_ids is None \
+                    else allowed_pw_ids & sel_pw
+
+            if skill_id:
+                skill_db_ids = {sm.employee_id for sm in
+                    SkillMapping.query.filter_by(
+                        skill_group_id=int(skill_id), is_active=True
+                    ).all()}
+                sk_pw = {pw for pw, dbid in pw_to_db.items()
+                         if dbid in skill_db_ids}
+                allowed_pw_ids = sk_pw if allowed_pw_ids is None \
+                    else allowed_pw_ids & sk_pw
+
+            if shift_sequence_id:
+                ss_db_ids = {ess.employee_id for ess in
+                    EmployeeShiftSequence.query.filter_by(
+                        shift_sequence_id=int(shift_sequence_id)
+                    ).filter(EmployeeShiftSequence.valid_to.is_(None)).all()}
+                ss_pw = {pw for pw, dbid in pw_to_db.items()
+                         if dbid in ss_db_ids}
+                allowed_pw_ids = ss_pw if allowed_pw_ids is None \
+                    else allowed_pw_ids & ss_pw
+
+            if allowed_pw_ids is not None:
+                emps = [e for e in emps
+                        if str(e.get("employee_id", "")) in allowed_pw_ids]
+
         return jsonify({"success": True, "employees": emps})
 
     except Exception as e:
