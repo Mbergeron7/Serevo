@@ -1830,7 +1830,13 @@ def _import_employees(rows):
             emp.status = "Active"
 
         if unit:
+            if str(emp_id) == "1382":
+                log.info("DEBUG emp 1382: lob=%r unit=%r unit.id=%r unit.name=%r old_pu_id=%r",
+                         lob, unit, unit.id, unit.name, emp.planning_unit_id)
             _set("planning_unit_id", unit.id)
+        else:
+            if str(emp_id) == "1382":
+                log.info("DEBUG emp 1382: NO UNIT! lob=%r", lob)
 
         # Skills text — always update
         _all_skills_raw = _get_val(row, "All Skills")
