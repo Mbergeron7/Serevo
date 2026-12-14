@@ -1983,6 +1983,17 @@ def _import_employees(rows):
                         priority=1,
                     )
                     db.session.add(epu)
+            # Close out any OTHER active PU assignments that don't match
+            # the current sheet value — the Google Sheet is the source of truth
+            stale = EmployeePlanningUnit.query.filter(
+                EmployeePlanningUnit.employee_id == emp.id,
+                EmployeePlanningUnit.planning_unit_id != emp.planning_unit_id,
+                EmployeePlanningUnit.valid_to.is_(None),
+            ).all()
+            for s in stale:
+                s.valid_to = _dt.date.today()
+                if str(emp_id) == "1382":
+                    log.info("DEBUG emp 1382: closing stale PU assignment id=%s pu_id=%s", s.id, s.planning_unit_id)
             ps = _clean_date(pu_start_val)
             pe = _clean_date(pu_end_val)
             if ps:
