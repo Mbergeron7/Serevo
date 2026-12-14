@@ -1065,8 +1065,11 @@ document.getElementById('empForm').addEventListener('submit', async function(e) 
 });
 
 // Restore filters from URL and initialize
-MSPicker.bind('filterLOB', function() { currentPage=1; filterTable(); });
+// Restore URL state BEFORE binding MSPicker, because bind() calls
+// _update() which triggers filterTable() -> syncStateToURL(), which
+// would erase the query params before restoreStateFromURL reads them.
 restoreStateFromURL();
+MSPicker.bind('filterLOB', function() { currentPage=1; filterTable(); });
 filterTable();
 </script>
 {% endblock %}
