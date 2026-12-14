@@ -1991,7 +1991,7 @@ def _import_employees(rows):
                 EmployeePlanningUnit.valid_to.is_(None),
             ).all()
             for s in stale:
-                s.valid_to = _dt.date.today()
+                s.valid_to = date.today()
                 if str(emp_id) == "1382":
                     log.info("DEBUG emp 1382: closing stale PU assignment id=%s pu_id=%s", s.id, s.planning_unit_id)
             ps = _clean_date(pu_start_val)
