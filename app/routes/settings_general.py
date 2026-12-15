@@ -368,6 +368,145 @@ def test_connection():
                     "message": message, "error": message if not success else ""})
 
 
+@settings_bp.route("/api-connections/dry-run", methods=["POST"])
+@admin_required
+def dry_run_pw_sync():
+    """Dry-run PW sync: fetch data from PeopleWare API, compare against
+    current DB state, and report what WOULD change — without committing."""
+    dg = _demo_guard()
+    if dg:
+        return dg
+    import logging
+    from datetime import date, datetime
+    from app.models import (db, Employee, PlanningUnit, EmployeePlanningUnit,
+                            APIConnection, org_scope_emp)
+
+    data = request.get_json(silent=True) or {}
+    conn_id = data.get("id")
+    if not conn_id:
+        return jsonify({"success": False, "error": "No connection ID"})
+
+    conn = APIConnection.query.get(conn_id)
+    if not conn or conn.provider != "peopleware":
+        return jsonify({"success": False, "error": "Not a PeopleWare connection"})
+
+    from app.connectors.sync_engine import _build_headers, _make_session, _resolve_status_from_color
+    headers = _build_headers(conn)
+    session_http = _make_session()
+    base_legacy = "https://legacy-api.peopleware.com/v1"
+    TIMEOUT = 30
+    org_id = conn.organization_id
+    log = logging.getLogger("serevo.dry_run")
+
+    changes = []
+    errors = []
+
+    try:
+        # Fetch PU names
+        pu_names = {}
+        r = session_http.get(f"{base_legacy}/planning_units", headers=headers, timeout=TIMEOUT)
+        if r.ok:
+            for u in r.json().get("planning_units", []):
+                pu_names[int(u.get("planning_unit_id", 0))] = u.get("name", "")
+
+        # Fetch employees
+        r = session_http.get(f"{base_legacy}/employees", headers=headers, timeout=TIMEOUT)
+        r.raise_for_status()
+        employees = r.json().get("employees", [])
+
+        # Serevo PU lookup
+        serevo_pus = {}
+        for pu in PlanningUnit.query.filter_by(organization_id=org_id).all():
+            serevo_pus[pu.name] = pu.id
+            serevo_pus[pu.name.lower()] = pu.id
+
+        # Check a sample (first 50 + any with mismatches)
+        sample_size = min(len(employees), 50)
+        import time
+        for idx, emp in enumerate(employees[:sample_size]):
+            emp_id = str(emp.get("employee_id", ""))
+            if not emp_id:
+                continue
+
+            # Fetch latest PU from PW
+            pw_pu_name = ""
+            pw_assign_date = ""
+            try:
+                ar = session_http.get(f"{base_legacy}/employees/{emp_id}/planning_units",
+                                     headers=headers, timeout=TIMEOUT)
+                if ar.ok:
+                    assign_data = ar.json().get("data", [])
+                    if assign_data:
+                        if "assignment_date" in assign_data[0]:
+                            assign_data.sort(key=lambda x: x.get("assignment_date", ""), reverse=True)
+                        latest = assign_data[0]
+                        pu_id = int(latest.get("planning_unit_id", 0))
+                        pw_pu_name = pu_names.get(pu_id, f"Unknown PU #{pu_id}")
+                        pw_assign_date = latest.get("assignment_date", "")
+            except Exception as e:
+                errors.append(f"Emp {emp_id}: PU fetch error: {e}")
+
+            # Compare with Serevo
+            existing = Employee.query.filter_by(employee_id=emp_id, organization_id=org_id).first()
+            if not existing:
+                changes.append({
+                    "employee_id": emp_id,
+                    "name": f"{emp.get('first_name', '')} {emp.get('last_name', '')}",
+                    "action": "CREATE",
+                    "pw_pu": pw_pu_name,
+                })
+                continue
+
+            serevo_pu_name = existing.planning_unit.name if existing.planning_unit else "(none)"
+
+            # Check for stale active PU assignments
+            serevo_pu_id = serevo_pus.get(pw_pu_name)
+            stale_count = 0
+            if serevo_pu_id:
+                stale_count = EmployeePlanningUnit.query.filter(
+                    EmployeePlanningUnit.employee_id == existing.id,
+                    EmployeePlanningUnit.planning_unit_id != serevo_pu_id,
+                    EmployeePlanningUnit.valid_to.is_(None),
+                ).count()
+
+            if pw_pu_name and pw_pu_name != serevo_pu_name:
+                changes.append({
+                    "employee_id": emp_id,
+                    "name": f"{existing.first_name} {existing.last_name}",
+                    "action": "PU_CHANGE",
+                    "serevo_pu": serevo_pu_name,
+                    "pw_pu": pw_pu_name,
+                    "stale_assignments": stale_count,
+                })
+            elif stale_count > 0:
+                changes.append({
+                    "employee_id": emp_id,
+                    "name": f"{existing.first_name} {existing.last_name}",
+                    "action": "STALE_CLEANUP",
+                    "current_pu": serevo_pu_name,
+                    "stale_assignments": stale_count,
+                })
+
+            time.sleep(0.05)  # rate limit
+
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)})
+
+    return jsonify({
+        "success": True,
+        "total_pw_employees": len(employees),
+        "sample_checked": min(len(employees), 50),
+        "changes": changes,
+        "errors": errors,
+        "summary": {
+            "would_create": sum(1 for c in changes if c["action"] == "CREATE"),
+            "would_change_pu": sum(1 for c in changes if c["action"] == "PU_CHANGE"),
+            "would_cleanup_stale": sum(1 for c in changes if c["action"] == "STALE_CLEANUP"),
+            "no_changes": min(len(employees), 50) - len(changes),
+        }
+    })
+
+
 @settings_bp.route("/api-connections/sync", methods=["POST"])
 @admin_required
 def sync_connection():
