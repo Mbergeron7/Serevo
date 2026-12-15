@@ -408,9 +408,16 @@ def _pw_sync_employees(sync_job, connection):
             if ar.ok:
                 assign_data = ar.json().get("data", [])
                 if assign_data:
-                    if "assignment_date" in assign_data[0]:
-                        assign_data.sort(key=lambda x: x.get("assignment_date", ""), reverse=True)
-                    latest = assign_data[0]
+                    # Filter to only active assignments (no end_date, or end_date
+                    # is the PW sentinel 4000-01-01 meaning "no end")
+                    active_assigns = [a for a in assign_data
+                                      if not a.get("end_date")
+                                      or a.get("end_date") == "4000-01-01"]
+                    # Fall back to all if none are active (shouldn't happen)
+                    pool = active_assigns if active_assigns else assign_data
+                    if "assignment_date" in pool[0]:
+                        pool.sort(key=lambda x: x.get("assignment_date", ""), reverse=True)
+                    latest = pool[0]
                     pu_id = int(latest.get("planning_unit_id", 0))
                     planning_unit_name = pu_names.get(pu_id, "")
                     pw_assign_date = (latest.get("assignment_date") or

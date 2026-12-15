@@ -437,9 +437,13 @@ def dry_run_pw_sync():
                 if ar.ok:
                     assign_data = ar.json().get("data", [])
                     if assign_data:
-                        if "assignment_date" in assign_data[0]:
-                            assign_data.sort(key=lambda x: x.get("assignment_date", ""), reverse=True)
-                        latest = assign_data[0]
+                        active_assigns = [a for a in assign_data
+                                          if not a.get("end_date")
+                                          or a.get("end_date") == "4000-01-01"]
+                        pool = active_assigns if active_assigns else assign_data
+                        if "assignment_date" in pool[0]:
+                            pool.sort(key=lambda x: x.get("assignment_date", ""), reverse=True)
+                        latest = pool[0]
                         pu_id = int(latest.get("planning_unit_id", 0))
                         pw_pu_name = pu_names.get(pu_id, f"Unknown PU #{pu_id}")
                         pw_assign_date = latest.get("assignment_date", "")
