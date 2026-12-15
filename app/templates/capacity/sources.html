@@ -196,7 +196,7 @@
       {% elif src.last_status == 'error' %}<strong class="status-error">Error</strong>
       {% else %}<strong class="status-never">Never synced</strong>{% endif %}
     </span>
-    {% if src.last_sync %}<span>Last sync: {{ src.last_sync.strftime('%Y-%m-%d %H:%M') }}</span>{% endif %}
+    {% if src.last_sync %}<span>Last sync: <span data-utc="{{ src.last_sync.isoformat() }}">{{ src.last_sync.strftime('%Y-%m-%d %H:%M') }}</span></span>{% endif %}
     {% if src.rows_synced %}<span>Rows: {{ "{:,}".format(src.rows_synced) }}</span>{% endif %}
   </div>
   {% if src.last_error %}

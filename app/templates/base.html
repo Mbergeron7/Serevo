@@ -392,6 +392,27 @@
   {% endif %}
   <script src="{{ url_for('static', filename='js/ms-picker.js') }}"></script>
   {% block scripts %}{% endblock %}
+  <script>
+  // Convert all UTC timestamps to browser-local time
+  (function(){
+    document.querySelectorAll('[data-utc]').forEach(function(el){
+      var utc = el.getAttribute('data-utc');
+      if (!utc) return;
+      // Append Z if no timezone indicator to ensure UTC parsing
+      if (!/[Zz+\-]\d{0,4}$/.test(utc)) utc += 'Z';
+      var d = new Date(utc);
+      if (isNaN(d)) return;
+      var fmt = el.getAttribute('data-utc-fmt') || 'datetime';
+      if (fmt === 'time') {
+        el.textContent = d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+      } else if (fmt === 'date') {
+        el.textContent = d.toLocaleDateString();
+      } else {
+        el.textContent = d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+      }
+    });
+  })();
+  </script>
   <script>if('serviceWorker' in navigator){navigator.serviceWorker.register('/static/sw.js')}</script>
 </body>
 </html>

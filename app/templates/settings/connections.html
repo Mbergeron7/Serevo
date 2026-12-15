@@ -91,7 +91,7 @@
 
       <div class="feed-stats">
         {% if f.last_sync_at %}
-          <span>Last sync: {{ f.last_sync_at.strftime('%Y-%m-%d %H:%M') }}</span>
+          <span>Last sync: <span data-utc="{{ f.last_sync_at.isoformat() }}">{{ f.last_sync_at.strftime('%Y-%m-%d %H:%M') }}</span></span>
           <span>{{ f.last_upserted }} upserted</span>
           <span>{{ f.last_skipped }} skipped</span>
         {% else %}
@@ -157,7 +157,7 @@
 
       {% if c.last_tested %}
       <div class="feed-stats">
-        <span>Last tested: {{ c.last_tested.strftime('%Y-%m-%d %H:%M') }}</span>
+        <span>Last tested: <span data-utc="{{ c.last_tested.isoformat() }}">{{ c.last_tested.strftime('%Y-%m-%d %H:%M') }}</span></span>
         {% if c.last_error %}<span style="color:#ef4444;">{{ c.last_error[:80] }}</span>{% endif %}
       </div>
       {% endif %}

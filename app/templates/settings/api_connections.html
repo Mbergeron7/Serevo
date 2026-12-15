@@ -39,7 +39,7 @@
 
     {% if conn.last_tested %}
     <p class="text-muted" style="font-size:.8rem;">
-      Last tested: {{ conn.last_tested.strftime('%Y-%m-%d %H:%M') }}
+      Last tested: <span data-utc="{{ conn.last_tested.isoformat() }}">{{ conn.last_tested.strftime('%Y-%m-%d %H:%M') }}</span>
       {% if conn.last_error %} — {{ conn.last_error }}{% endif %}
     </p>
     {% endif %}

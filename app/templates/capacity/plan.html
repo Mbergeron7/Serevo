@@ -471,7 +471,7 @@
 {% endif %}
 </div>
 
-<div class="plan-timestamp">Generated: {{ now }}</div>
+<div class="plan-timestamp">Generated: <span data-utc="{{ now.isoformat() if now.isoformat is defined else now }}">{{ now }}</span></div>
 {% endblock %}
 
 {% block scripts %}

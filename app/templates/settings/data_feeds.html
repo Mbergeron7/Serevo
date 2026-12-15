@@ -58,7 +58,7 @@
 
     <div class="feed-stats">
       {% if f.last_sync_at %}
-        <span>Last sync: {{ f.last_sync_at.strftime('%Y-%m-%d %H:%M') }}</span>
+        <span>Last sync: <span data-utc="{{ f.last_sync_at.isoformat() }}">{{ f.last_sync_at.strftime('%Y-%m-%d %H:%M') }}</span></span>
         <span>{{ f.last_upserted }} upserted</span>
         <span>{{ f.last_skipped }} skipped</span>
       {% else %}
