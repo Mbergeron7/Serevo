@@ -313,7 +313,7 @@ def _pw_sync_employees(sync_job, connection):
         r = session.get(f"{base_legacy}/planning_units", headers=headers, timeout=TIMEOUT)
         if r.ok:
             for u in r.json().get("planning_units", []):
-                pu_names[int(u.get("planning_unit_id", 0))] = u.get("name", "")
+                pu_names[int(u.get("planning_unit_id", 0))] = u.get("name", "").strip()
     except Exception as e:
         log.warning(f"PW planning units fetch: {e}")
 
