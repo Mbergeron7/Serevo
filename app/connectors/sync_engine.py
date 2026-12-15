@@ -464,6 +464,27 @@ def _pw_sync_employees(sync_job, connection):
         except Exception:
             pass
 
+        # Address / email (per-employee call, rate-limited)
+        emp_email = ""
+        try:
+            addr_resp = session.get(
+                f"{base_legacy}/employee_current_addresses/{emp_id}",
+                headers=headers, timeout=TIMEOUT)
+            if addr_resp.ok:
+                addr_data = addr_resp.json()
+                # Unwrap common envelope keys
+                if isinstance(addr_data, dict):
+                    for key in ("employee_current_address", "employee_current_addresses", "data"):
+                        if key in addr_data and addr_data[key]:
+                            addr_data = addr_data[key]
+                            break
+                if isinstance(addr_data, list):
+                    addr_data = addr_data[0] if addr_data else {}
+                if isinstance(addr_data, dict):
+                    emp_email = (addr_data.get("email") or "").strip()
+        except Exception:
+            pass
+
         # Status from color
         status = _resolve_status_from_color(emp.get("color"))
         status = _apply_value_mapping(status, "status", value_mapping)
@@ -489,6 +510,10 @@ def _pw_sync_employees(sync_job, connection):
             skipped += 1
             continue
 
+        # External IDs from the bulk employee response
+        personnel_num = str(emp.get("personnel_number", "") or "").strip()
+        id_card = str(emp.get("current_identification", "") or "").strip()
+
         if existing:
             if sync_job.conflict_mode == "skip":
                 skipped += 1
@@ -501,7 +526,12 @@ def _pw_sync_employees(sync_job, connection):
             existing.end_date = _parse_date(end_date_str) or existing.end_date
             existing.contract_type = ct_type or existing.contract_type
             existing.all_skills = ", ".join(all_skills_list) if all_skills_list else existing.all_skills
-            existing.email = existing.email  # don't overwrite if not provided
+            if emp_email:
+                existing.email = emp_email
+            if id_card:
+                existing.external_id_1 = id_card
+            if personnel_num:
+                existing.external_id_2 = personnel_num
             # Update LOB via junction table (source of truth), not Employee.planning_unit_id directly
             if serevo_pu_id:
                 _upsert_planning_unit_assignment(db, existing.id, serevo_pu_id, pw_assign_date)
@@ -517,6 +547,9 @@ def _pw_sync_employees(sync_job, connection):
                 end_date=_parse_date(end_date_str),
                 contract_type=ct_type or "Full-Time",
                 all_skills=", ".join(all_skills_list),
+                email=emp_email or None,
+                external_id_1=id_card or None,
+                external_id_2=personnel_num or None,
             )
             db.session.add(new_emp)
             db.session.flush()  # get the ID for the junction table insert
@@ -524,8 +557,8 @@ def _pw_sync_employees(sync_job, connection):
                 _upsert_planning_unit_assignment(db, new_emp.id, serevo_pu_id, pw_assign_date)
             created += 1
 
-        # Throttle to avoid hitting PW rate limits
-        time.sleep(0.05)
+        # Throttle to avoid hitting PW rate limits (extra pause for the address call)
+        time.sleep(0.1)
 
     db.session.commit()
 
