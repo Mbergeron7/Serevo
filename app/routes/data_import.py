@@ -933,12 +933,13 @@ def _debug_capacity_alignment_inner():
     year = int(request.args.get("year", datetime.date.today().year))
     month = int(request.args.get("month", datetime.date.today().month))
 
+    from app.models import org_scope_pu, org_scope, org_get
+
     # 1. LOB Mappings (from settings)
     lob_mappings = {m.source_name: m.planning_unit_name
-                    for m in LobMapping.query.all()}
+                    for m in org_scope(LobMapping.query, LobMapping).all()}
 
     # 2. Planning Units
-    from app.models import org_scope_pu, org_scope
     pus = org_scope_pu().order_by(PlanningUnit.name).all()
     pu_id_to_name = {pu.id: pu.name for pu in pus}
     pu_info = {}
@@ -953,7 +954,7 @@ def _debug_capacity_alignment_inner():
         sg_name = sg_names.get(sm.skill_group_id)
         if not sg_name:
             continue
-        emp = Employee.query.get(sm.employee_id)
+        emp = org_get(Employee, sm.employee_id, allow_none=True)
         if emp and emp.planning_unit_id:
             pu_name = pu_id_to_name.get(emp.planning_unit_id)
             if pu_name:

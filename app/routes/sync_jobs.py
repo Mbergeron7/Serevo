@@ -127,9 +127,10 @@ def sync_jobs_save():
     from app.models import db, SyncJob
     d = request.get_json(silent=True) or {}
 
+    from app.models import org_get
     job_id = d.get("id")
     if job_id:
-        job = SyncJob.query.get(job_id)
+        job = org_get(SyncJob, job_id, allow_none=True)
         if not job:
             return jsonify(success=False, error="Sync job not found")
     else:
@@ -162,9 +163,9 @@ def sync_jobs_delete():
     dg = _demo_guard()
     if dg:
         return dg
-    from app.models import db, SyncJob
+    from app.models import db, SyncJob, org_get
     d = request.get_json(silent=True) or {}
-    job = SyncJob.query.get(int(d.get("id", 0)))
+    job = org_get(SyncJob, int(d.get("id", 0)), allow_none=True)
     if job:
         db.session.delete(job)
         db.session.commit()
@@ -177,9 +178,9 @@ def sync_jobs_toggle():
     dg = _demo_guard()
     if dg:
         return dg
-    from app.models import db, SyncJob
+    from app.models import db, SyncJob, org_get
     d = request.get_json(silent=True) or {}
-    job = SyncJob.query.get(int(d.get("id", 0)))
+    job = org_get(SyncJob, int(d.get("id", 0)), allow_none=True)
     if job:
         job.is_active = not job.is_active
         db.session.commit()
@@ -207,9 +208,9 @@ def sync_jobs_run():
     dg = _demo_guard()
     if dg:
         return dg
-    from app.models import db, SyncJob, SyncLog
+    from app.models import db, SyncJob, SyncLog, org_get
     d = request.get_json(silent=True) or {}
-    job = SyncJob.query.get(int(d.get("id", 0)))
+    job = org_get(SyncJob, int(d.get("id", 0)), allow_none=True)
     if not job:
         return jsonify(success=False, error="Sync job not found")
 
@@ -275,11 +276,11 @@ def sync_jobs_run():
 @admin_required
 def sync_jobs_status():
     """Poll the current status of a sync job (for the UI to check progress)."""
-    from app.models import SyncJob, SyncLog
+    from app.models import SyncJob, SyncLog, org_get
     job_id = request.args.get("job_id")
     if not job_id:
         return jsonify(success=False, error="job_id required")
-    job = SyncJob.query.get(int(job_id))
+    job = org_get(SyncJob, int(job_id), allow_none=True)
     if not job:
         return jsonify(success=False, error="Not found")
     # Get latest log

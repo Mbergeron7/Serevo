@@ -7,7 +7,7 @@ from io import BytesIO
 
 from flask import Blueprint, render_template, request, jsonify, send_file
 from app.auth import login_required, supervisor_required, get_current_user
-from app.models import db, Employee, EmployeeDocument, User, org_scope_emp
+from app.models import db, Employee, EmployeeDocument, User, org_scope_emp, org_get
 
 log = logging.getLogger(__name__)
 employee_docs_bp = Blueprint("employee_docs", __name__, url_prefix="/employee-docs")
@@ -98,7 +98,7 @@ def upload_doc():
         return jsonify(success=False, error="No file selected")
 
     emp_id = request.form.get("employee_id", type=int)
-    if not emp_id or not Employee.query.get(emp_id):
+    if not emp_id or not org_get(Employee, emp_id, allow_none=True):
         return jsonify(success=False, error="Invalid employee")
 
     ext = file.filename.rsplit(".", 1)[-1].lower() if "." in file.filename else ""
@@ -141,7 +141,7 @@ def download_doc(doc_id):
         doc = get_demo_employee_doc_detail(doc_id)
         return jsonify(success=True, doc=doc, demo=True, message="File download not available in demo mode.")
 
-    doc = EmployeeDocument.query.get(doc_id)
+    doc = org_get(EmployeeDocument, doc_id, allow_none=True)
     if not doc:
         return "Not found", 404
 
@@ -164,7 +164,7 @@ def delete_doc():
         return jsonify(success=True, message="Demo mode")
 
     data = request.get_json(silent=True) or {}
-    doc = EmployeeDocument.query.get(data.get("id"))
+    doc = org_get(EmployeeDocument, data.get("id"), allow_none=True)
     if not doc:
         return jsonify(success=False, error="Not found")
 

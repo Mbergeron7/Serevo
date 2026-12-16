@@ -9,7 +9,7 @@ from datetime import date, timedelta, datetime, timezone
 
 from flask import Blueprint, render_template, request, jsonify, Response
 from app.auth import login_required, supervisor_required, get_current_user
-from app.models import db, Employee, TimeClock, Schedule, PTOEntry, User, org_scope_emp, org_scope_schedule, org_scope_by_employee
+from app.models import db, Employee, TimeClock, Schedule, PTOEntry, User, org_scope_emp, org_scope_schedule, org_scope_by_employee, org_get
 
 log = logging.getLogger(__name__)
 payroll_bp = Blueprint("payroll", __name__, url_prefix="/payroll")
@@ -436,7 +436,7 @@ def adjust_punch(punch_id):
     if user.get("is_demo"):
         return jsonify(success=True, message="Demo mode")
 
-    entry = TimeClock.query.get(punch_id)
+    entry = org_get(TimeClock, punch_id, allow_none=True)
     if not entry:
         return jsonify(success=False, error="Punch entry not found"), 404
 
@@ -491,7 +491,7 @@ def approve_punch(punch_id):
     if user.get("is_demo"):
         return jsonify(success=True, message="Demo mode")
 
-    entry = TimeClock.query.get(punch_id)
+    entry = org_get(TimeClock, punch_id, allow_none=True)
     if not entry:
         return jsonify(success=False, error="Punch entry not found"), 404
 
@@ -528,7 +528,7 @@ def bulk_approve():
     now = _utcnow()
     count = 0
     for pid in ids:
-        entry = TimeClock.query.get(pid)
+        entry = org_get(TimeClock, pid, allow_none=True)
         if entry and entry.approval_status != "approved":
             entry.approval_status = "approved"
             entry.approved_by = user.get("id")

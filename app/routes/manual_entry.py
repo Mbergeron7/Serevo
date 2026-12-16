@@ -10,7 +10,7 @@ from datetime import datetime
 
 from flask import Blueprint, request, jsonify
 from app.auth import supervisor_required
-from app.models import db, Employee, PlanningUnit, ForecastInterval, RequirementInterval, EmployeeAvailability, User, org_scope_emp, org_scope_pu
+from app.models import db, Employee, PlanningUnit, ForecastInterval, RequirementInterval, EmployeeAvailability, User, org_scope_emp, org_scope_pu, org_get
 from app.constants import DEFAULT_TIMEZONE
 
 log = logging.getLogger("serevo.manual_entry")
@@ -124,7 +124,7 @@ def get_employee():
     if not pk:
         return jsonify({"success": False, "error": "Missing id"})
     try:
-        emp = Employee.query.get(int(pk))
+        emp = org_get(Employee, int(pk), allow_none=True)
         if not emp:
             return jsonify({"success": False, "error": "Not found"})
         pu = emp.planning_unit
@@ -175,7 +175,7 @@ def reset_employee_sync():
             pk = data.get("id")
             if not pk:
                 return jsonify({"success": False, "error": "Missing id"})
-            emp = Employee.query.get(int(pk))
+            emp = org_get(Employee, int(pk), allow_none=True)
             if not emp:
                 return jsonify({"success": False, "error": "Not found"})
             emp.manually_edited = False
@@ -214,7 +214,7 @@ def save_employee():
         # Find existing or create new
         pk = data.get("id")
         if pk:
-            emp = Employee.query.get(int(pk))
+            emp = org_get(Employee, int(pk), allow_none=True)
             if not emp:
                 return jsonify({"success": False, "error": "Employee not found."})
         else:
@@ -326,7 +326,7 @@ def delete_employee():
         pk = data.get("id")
         if not pk:
             return jsonify({"success": False, "error": "Missing employee id."})
-        emp = Employee.query.get(int(pk))
+        emp = org_get(Employee, int(pk), allow_none=True)
         if not emp:
             return jsonify({"success": False, "error": "Employee not found."})
         # Unlink any user accounts referencing this employee
@@ -547,7 +547,7 @@ def save_availability():
         if not emp_id:
             return jsonify({"success": False, "error": "Employee ID is required."})
 
-        emp = Employee.query.get(int(emp_id))
+        emp = org_get(Employee, int(emp_id), allow_none=True)
         if not emp:
             return jsonify({"success": False, "error": "Employee not found."})
 

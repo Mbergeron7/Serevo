@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 from flask import Blueprint, render_template, request, jsonify
 from app.auth import login_required, supervisor_required, get_current_user
 from sqlalchemy import func
-from app.models import db, Employee, TimeClock, Schedule, AttendanceEvent, AdherenceException, org_scope_emp, org_scope_pu, org_scope_schedule, org_scope_by_employee
+from app.models import db, Employee, TimeClock, Schedule, AttendanceEvent, AdherenceException, org_scope_emp, org_scope_pu, org_scope_schedule, org_scope_by_employee, org_scope
 from app.constants import DEFAULT_TIMEZONE, to_local
 
 log = logging.getLogger("serevo.attendance")
@@ -451,11 +451,11 @@ def seed_adherence_codes(app=None):
 @supervisor_required
 def list_codes():
     """Return active adherence exception codes."""
-    codes = AdherenceException.query.filter_by(is_active=True)\
+    codes = org_scope(AdherenceException.query, AdherenceException).filter_by(is_active=True)\
         .order_by(AdherenceException.sort_order).all()
     if not codes:
         seed_adherence_codes()
-        codes = AdherenceException.query.filter_by(is_active=True)\
+        codes = org_scope(AdherenceException.query, AdherenceException).filter_by(is_active=True)\
             .order_by(AdherenceException.sort_order).all()
     return jsonify([c.to_dict() for c in codes])
 

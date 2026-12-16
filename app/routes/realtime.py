@@ -116,8 +116,8 @@ def _build_status_map():
     Cached for 5 minutes to avoid hitting the DB on every refresh."""
     m = {}
     try:
-        from app.models import SegmentCode
-        codes = SegmentCode.query.all()
+        from app.models import SegmentCode, org_scope
+        codes = org_scope(SegmentCode.query, SegmentCode).all()
         for sc in codes:
             for ext_id in (sc.get_external_ids() or []):
                 m[ext_id.strip()] = sc.label

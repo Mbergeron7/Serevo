@@ -14,7 +14,7 @@ from flask import Blueprint, render_template, request, jsonify, Response
 from app.auth import login_required, admin_required, supervisor_required, get_current_user
 from app.models import (db, RosterGroup, RosterMember, RosterSlot,
                          RosterRotationState, Employee, PlanningUnit, Schedule,
-                         SpecialDay, org_scope_emp)
+                         SpecialDay, org_scope_emp, org_scope_by_pu)
 from app.scheduling.roster_engine import (
     generate_roster, publish_roster, clear_roster_schedules, get_roster_calendar,
 )
@@ -361,7 +361,7 @@ def api_publish():
 @supervisor_required
 def api_debug_groups():
     """List all roster groups with their IDs."""
-    groups = RosterGroup.query.all()
+    groups = org_scope_by_pu(RosterGroup.query, RosterGroup).all()
     return jsonify([{"id": g.id, "name": g.name} for g in groups])
 
 

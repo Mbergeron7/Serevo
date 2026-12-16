@@ -16,7 +16,7 @@ from collections import defaultdict
 from flask import (Blueprint, render_template, request, jsonify,
                    Response)
 from app.auth import login_required, admin_required, supervisor_required, get_current_user
-from app.models import db, Schedule, ShiftSegment, Employee, SegmentCode, PlanningUnit, org_scope_emp, org_scope_pu, org_scope_schedule, org_scope
+from app.models import db, Schedule, ShiftSegment, Employee, SegmentCode, PlanningUnit, org_scope_emp, org_scope_pu, org_scope_schedule, org_scope, org_get
 from app.constants import LOB_ALL_LABEL
 
 log = logging.getLogger("serevo.scheduling")
@@ -128,17 +128,17 @@ def index():
             log.warning("Failed to load selections", exc_info=True)
             selections = []
         try:
-            skills = [{"id": s.id, "name": s.name} for s in SkillGroup.query.filter_by(is_active=True).order_by(SkillGroup.name).all()]
+            skills = [{"id": s.id, "name": s.name} for s in org_scope(SkillGroup.query, SkillGroup).filter_by(is_active=True).order_by(SkillGroup.name).all()]
         except Exception:
             log.warning("Failed to load skills", exc_info=True)
             skills = []
         try:
-            shift_sequences = [{"id": s.id, "name": s.name} for s in ShiftSequence.query.filter_by(is_active=True).order_by(ShiftSequence.name).all()]
+            shift_sequences = [{"id": s.id, "name": s.name} for s in org_scope(ShiftSequence.query, ShiftSequence).filter_by(is_active=True).order_by(ShiftSequence.name).all()]
         except Exception:
             log.warning("Failed to load shift sequences", exc_info=True)
             shift_sequences = []
         try:
-            segment_codes = [s.to_dict() for s in SegmentCode.query.filter_by(is_active=True).order_by(SegmentCode.sort_order, SegmentCode.label).all()]
+            segment_codes = [s.to_dict() for s in org_scope(SegmentCode.query, SegmentCode).filter_by(is_active=True).order_by(SegmentCode.sort_order, SegmentCode.label).all()]
         except Exception:
             log.warning("Failed to load segment codes", exc_info=True)
             segment_codes = []
@@ -195,8 +195,8 @@ def filter_options():
         if not lob_list:
             # No LOB filter — return all active items
             selections = [{"id": s.id, "name": s.name} for s in org_scope(Selection.query, Selection).filter_by(is_active=True).order_by(Selection.name).all()]
-            skills = [{"id": s.id, "name": s.name} for s in SkillGroup.query.filter_by(is_active=True).order_by(SkillGroup.name).all()]
-            shift_sequences = [{"id": s.id, "name": s.name} for s in ShiftSequence.query.filter_by(is_active=True).order_by(ShiftSequence.name).all()]
+            skills = [{"id": s.id, "name": s.name} for s in org_scope(SkillGroup.query, SkillGroup).filter_by(is_active=True).order_by(SkillGroup.name).all()]
+            shift_sequences = [{"id": s.id, "name": s.name} for s in org_scope(ShiftSequence.query, ShiftSequence).filter_by(is_active=True).order_by(ShiftSequence.name).all()]
         else:
             # Find PUs for selected LOBs
             pu_ids = []
@@ -217,8 +217,8 @@ def filter_options():
 
             # All active items (fallback when no employee relationships exist)
             all_selections = [{"id": s.id, "name": s.name} for s in org_scope(Selection.query, Selection).filter_by(is_active=True).order_by(Selection.name).all()]
-            all_skills = [{"id": s.id, "name": s.name} for s in SkillGroup.query.filter_by(is_active=True).order_by(SkillGroup.name).all()]
-            all_shift_seqs = [{"id": s.id, "name": s.name} for s in ShiftSequence.query.filter_by(is_active=True).order_by(ShiftSequence.name).all()]
+            all_skills = [{"id": s.id, "name": s.name} for s in org_scope(SkillGroup.query, SkillGroup).filter_by(is_active=True).order_by(SkillGroup.name).all()]
+            all_shift_seqs = [{"id": s.id, "name": s.name} for s in org_scope(ShiftSequence.query, ShiftSequence).filter_by(is_active=True).order_by(ShiftSequence.name).all()]
 
             if not emp_ids:
                 return jsonify({"success": True, "selections": all_selections, "skills": all_skills, "shift_sequences": all_shift_seqs})
@@ -243,7 +243,7 @@ def filter_options():
             sk_ids = [r[0] for r in sk_ids]
             if sk_ids:
                 skills = [{"id": s.id, "name": s.name} for s in
-                          SkillGroup.query.filter(SkillGroup.id.in_(sk_ids), SkillGroup.is_active == True).order_by(SkillGroup.name).all()]
+                          org_scope(SkillGroup.query, SkillGroup).filter(SkillGroup.id.in_(sk_ids), SkillGroup.is_active == True).order_by(SkillGroup.name).all()]
             else:
                 any_mappings = db.session.query(SkillMapping.id).limit(1).first()
                 skills = all_skills if not any_mappings else []
@@ -255,7 +255,7 @@ def filter_options():
             ss_ids = [r[0] for r in ss_ids]
             if ss_ids:
                 shift_sequences = [{"id": s.id, "name": s.name} for s in
-                                   ShiftSequence.query.filter(ShiftSequence.id.in_(ss_ids), ShiftSequence.is_active == True).order_by(ShiftSequence.name).all()]
+                                   org_scope(ShiftSequence.query, ShiftSequence).filter(ShiftSequence.id.in_(ss_ids), ShiftSequence.is_active == True).order_by(ShiftSequence.name).all()]
             else:
                 any_ss = db.session.query(EmployeeShiftSequence.id).limit(1).first()
                 shift_sequences = all_shift_seqs if not any_ss else []
@@ -1252,7 +1252,7 @@ def update_shift(shift_id):
     if _u and _u.get("is_demo"):
         return jsonify({"success": True, "demo": True, "id": 0, "message": "Demo mode — change kept on screen only"})
     try:
-        sched = Schedule.query.get(shift_id)
+        sched = org_get(Schedule, shift_id, allow_none=True)
         if not sched:
             return jsonify({"success": False, "error": "Shift not found"})
 
@@ -1350,7 +1350,7 @@ def delete_shift(shift_id):
     if _u and _u.get("is_demo"):
         return jsonify({"success": True, "demo": True, "id": 0, "message": "Demo mode — change kept on screen only"})
     try:
-        sched = Schedule.query.get(shift_id)
+        sched = org_get(Schedule, shift_id, allow_none=True)
         if not sched:
             return jsonify({"success": False, "error": "Shift not found"})
 
@@ -1374,7 +1374,7 @@ def add_segment(shift_id):
     if _u and _u.get("is_demo"):
         return jsonify({"success": True, "demo": True, "id": 0, "message": "Demo mode — change kept on screen only"})
     try:
-        sched = Schedule.query.get(shift_id)
+        sched = org_get(Schedule, shift_id, allow_none=True)
         if not sched:
             return jsonify({"success": False, "error": "Shift not found"})
 
@@ -1386,7 +1386,7 @@ def add_segment(shift_id):
 
         # Validate activity type against SegmentCode table
         act_type = payload.get("type", "on-call")
-        valid_code = SegmentCode.query.filter_by(code=act_type).first()
+        valid_code = org_scope(SegmentCode.query, SegmentCode).filter_by(code=act_type).first()
         # Accept legacy bare types (break, lunch, meeting, training) from older segments
         LEGACY_TYPES = {"break", "lunch", "meeting", "training", "on-call", "other"}
         if not valid_code and act_type not in LEGACY_TYPES:
@@ -1427,13 +1427,13 @@ def update_segment(seg_id):
     if _u and _u.get("is_demo"):
         return jsonify({"success": True, "demo": True, "id": 0, "message": "Demo mode — change kept on screen only"})
     try:
-        seg = ShiftSegment.query.get(seg_id)
+        seg = org_get(ShiftSegment, seg_id, allow_none=True)
         if not seg:
             return jsonify({"success": False, "error": "Segment not found"})
 
         payload = request.get_json(silent=True) or {}
         if "type" in payload:
-            valid_code = SegmentCode.query.filter_by(code=payload["type"]).first()
+            valid_code = org_scope(SegmentCode.query, SegmentCode).filter_by(code=payload["type"]).first()
             LEGACY_TYPES = {"break", "lunch", "meeting", "training", "on-call", "other"}
             if not valid_code and payload["type"] not in LEGACY_TYPES:
                 return jsonify({"success": False, "error": f"Unknown activity type '{payload['type']}'"})
@@ -1470,7 +1470,7 @@ def recalc_oncall(shift_id):
     if _u and _u.get("is_demo"):
         return jsonify({"success": True, "demo": True, "segments": []})
     try:
-        sched = Schedule.query.get(shift_id)
+        sched = org_get(Schedule, shift_id, allow_none=True)
         if not sched:
             return jsonify({"success": False, "error": "Shift not found"})
 
@@ -1561,7 +1561,7 @@ def delete_segment(seg_id):
     if _u and _u.get("is_demo"):
         return jsonify({"success": True, "demo": True, "id": 0, "message": "Demo mode — change kept on screen only"})
     try:
-        seg = ShiftSegment.query.get(seg_id)
+        seg = org_get(ShiftSegment, seg_id, allow_none=True)
         if not seg:
             return jsonify({"success": False, "error": "Segment not found"})
 
@@ -2171,7 +2171,7 @@ def shift_templates():
                   "shift_type": x.get("shift_type", "full")} for x in get_demo_settings_data()["shifts"]]
             return jsonify({"success": True, "templates": t})
         from app.models import ShiftTemplate
-        rows = ShiftTemplate.query.filter_by(is_active=True).order_by(ShiftTemplate.sort_order, ShiftTemplate.name).all()
+        rows = org_scope(ShiftTemplate.query, ShiftTemplate).filter_by(is_active=True).order_by(ShiftTemplate.sort_order, ShiftTemplate.name).all()
         return jsonify({"success": True, "templates": [
             {"name": r.name, "start_time": r.start_time, "end_time": r.end_time, "shift_type": r.shift_type or "full"}
             for r in rows]})
@@ -2348,7 +2348,7 @@ def mass_segment_apply():
             shift_id = item.get("shift_id")
             if not shift_id:
                 continue
-            sched = Schedule.query.get(shift_id)
+            sched = org_get(Schedule, shift_id, allow_none=True)
             if not sched:
                 continue
 
@@ -2421,7 +2421,7 @@ def _optimize_demo_segments(payload):
     try:
         from app.models import DayModel
         import json as _json
-        for dm in DayModel.query.filter_by(is_active=True).all():
+        for dm in org_scope(DayModel.query, DayModel).filter_by(is_active=True).all():
             acts = _json.loads(dm.activities_json) if dm.activities_json else []
             if acts:
                 key = (dm.start_time, dm.end_time)
@@ -2465,7 +2465,7 @@ def _optimize_demo_segments(payload):
             # Try SegmentCode lookup for numeric IDs
             try:
                 from app.models import SegmentCode
-                sc = SegmentCode.query.filter_by(id=int(act_id)).first() if act_id.isdigit() else None
+                sc = org_scope(SegmentCode.query, SegmentCode).filter_by(id=int(act_id)).first() if act_id.isdigit() else None
                 if sc and (seg_t in sc.code.lower() or sc.code.lower().startswith(seg_t)):
                     return True
             except Exception:
@@ -2666,7 +2666,7 @@ def optimize_segments():
 
         # Load all day models and index by (start_time, end_time, planning_unit_id)
         _dm_cache = {}  # (start, end, pu_id) -> [{activity rule}]
-        for dm in DayModel.query.filter_by(is_active=True).all():
+        for dm in org_scope(DayModel.query, DayModel).filter_by(is_active=True).all():
             acts = _json.loads(dm.activities_json) if dm.activities_json else []
             if acts:
                 key = (dm.start_time, dm.end_time, dm.planning_unit_id)
@@ -2675,7 +2675,7 @@ def optimize_segments():
         # Build lookup: find SegmentCode name by id for matching activity_type
         from app.models import SegmentCode
         _code_by_id = {}
-        for sc in SegmentCode.query.all():
+        for sc in org_scope(SegmentCode.query, SegmentCode).all():
             _code_by_id[str(sc.id)] = sc.code
             _code_by_id[sc.code] = sc.code
 
@@ -2920,7 +2920,7 @@ def mass_segment_cross_lob_shifts():
         results = []
         for s in shifts:
             emp = s.employee
-            pu = PlanningUnit.query.get(s.planning_unit_id) if s.planning_unit_id else None
+            pu = org_get(PlanningUnit, s.planning_unit_id, allow_none=True) if s.planning_unit_id else None
             results.append({
                 "id": s.id,
                 "employee": emp.full_name if emp else f"ID {s.employee_id}",
@@ -3179,7 +3179,7 @@ def publish_schedule():
     notified = 0
 
     for emp_id in emp_ids:
-        emp = Employee.query.get(emp_id)
+        emp = org_get(Employee, emp_id, allow_none=True)
         if not emp:
             continue
         # Find the user account linked to this employee
@@ -3533,7 +3533,7 @@ def bidding_close():
         return jsonify(success=False, error="window_id is required")
 
     from app.models import BiddingWindow
-    window = BiddingWindow.query.get(window_id)
+    window = org_get(BiddingWindow, window_id, allow_none=True)
     if not window:
         return jsonify(success=False, error="Window not found")
     if window.status != "bidding_open":
@@ -3625,7 +3625,7 @@ def bidding_lottery():
 
     from app.models import BiddingWindow, ShiftPreference
 
-    window = BiddingWindow.query.get(window_id)
+    window = org_get(BiddingWindow, window_id, allow_none=True)
     if not window:
         return jsonify(success=False, error="Window not found")
     if window.status not in ("bidding_open", "bidding_closed"):
@@ -3644,7 +3644,7 @@ def bidding_lottery():
         sched_cache = {}
         for p in prefs:
             if p.schedule_id not in sched_cache:
-                s = Schedule.query.get(p.schedule_id)
+                s = org_get(Schedule, p.schedule_id, allow_none=True)
                 sched_cache[p.schedule_id] = s
 
         # date_str -> { employee_id -> [pref sorted by rank] }
@@ -3730,7 +3730,7 @@ def bidding_reset():
 
     from app.models import BiddingWindow, ShiftPreference
 
-    window = BiddingWindow.query.get(window_id)
+    window = org_get(BiddingWindow, window_id, allow_none=True)
     if not window:
         return jsonify(success=False, error="Window not found")
     if window.status not in ("lottery_complete", "bidding_closed"):
@@ -3785,7 +3785,7 @@ def bidding_cancel():
 
     from app.models import BiddingWindow, ShiftPreference
 
-    window = BiddingWindow.query.get(window_id)
+    window = org_get(BiddingWindow, window_id, allow_none=True)
     if not window:
         return jsonify(success=False, error="Window not found")
 
@@ -3837,7 +3837,7 @@ def bidding_publish():
 
     from app.models import BiddingWindow, Notification, User
 
-    window = BiddingWindow.query.get(window_id)
+    window = org_get(BiddingWindow, window_id, allow_none=True)
     if not window:
         return jsonify(success=False, error="Window not found")
     if window.status != "lottery_complete":
@@ -3847,7 +3847,7 @@ def bidding_publish():
         window.status = "published"
 
         # Notify employees in this LOB range
-        q = Schedule.query.filter(
+        q = org_scope_schedule(Schedule.query).filter(
             Schedule.schedule_date >= window.start_date,
             Schedule.schedule_date <= window.end_date,
         )
@@ -3857,7 +3857,7 @@ def bidding_publish():
         emp_ids = set(s.employee_id for s in q.all())
         notified = 0
         for emp_id in emp_ids:
-            emp = Employee.query.get(emp_id)
+            emp = org_get(Employee, emp_id, allow_none=True)
             if not emp:
                 continue
             linked_user = User.query.filter_by(employee_id=emp.id).first()

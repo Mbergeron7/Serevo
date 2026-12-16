@@ -6,7 +6,7 @@ from datetime import date, datetime, timezone
 
 from flask import Blueprint, render_template, request, jsonify
 from app.auth import login_required, supervisor_required, get_current_user
-from app.models import db, TrainingModule, TrainingAssignment, Employee, User, org_scope_emp, org_scope_by_employee
+from app.models import db, TrainingModule, TrainingAssignment, Employee, User, org_scope_emp, org_scope_by_employee, org_get
 
 log = logging.getLogger(__name__)
 training_bp = Blueprint("training", __name__, url_prefix="/training")
@@ -78,7 +78,7 @@ def save_module():
 
     mod_id = data.get("id")
     if mod_id:
-        mod = TrainingModule.query.get(mod_id)
+        mod = org_get(TrainingModule, mod_id, allow_none=True)
         if not mod:
             return jsonify(success=False, error="Not found")
     else:
@@ -110,7 +110,7 @@ def delete_module():
         return jsonify(success=True, message="Demo mode")
 
     data = request.get_json(silent=True) or {}
-    mod = TrainingModule.query.get(data.get("id"))
+    mod = org_get(TrainingModule, data.get("id"), allow_none=True)
     if not mod:
         return jsonify(success=False, error="Not found")
 
@@ -183,7 +183,7 @@ def assign_training():
     if not module_id or not employee_ids:
         return jsonify(success=False, error="Module and at least one employee required")
 
-    mod = TrainingModule.query.get(module_id)
+    mod = org_get(TrainingModule, module_id, allow_none=True)
     if not mod:
         return jsonify(success=False, error="Module not found")
 
@@ -245,7 +245,7 @@ def update_assignment():
         return jsonify(success=True, message="Demo mode")
 
     data = request.get_json(silent=True) or {}
-    a = TrainingAssignment.query.get(data.get("id"))
+    a = org_get(TrainingAssignment, data.get("id"), allow_none=True)
     if not a:
         return jsonify(success=False, error="Not found")
 
@@ -277,7 +277,7 @@ def delete_assignment():
         return jsonify(success=True, message="Demo mode")
 
     data = request.get_json(silent=True) or {}
-    a = TrainingAssignment.query.get(data.get("id"))
+    a = org_get(TrainingAssignment, data.get("id"), allow_none=True)
     if not a:
         return jsonify(success=False, error="Not found")
 

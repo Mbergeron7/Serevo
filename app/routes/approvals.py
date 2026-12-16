@@ -8,7 +8,7 @@ from app.auth import login_required, supervisor_required, get_current_user
 import datetime as _dt
 from app.models import (
     db, PTOEntry, ShiftBid, ShiftPost, ShiftSwapRequest, Employee,
-    Schedule, TimeOffType, org_scope_by_employee,
+    Schedule, TimeOffType, org_scope_by_employee, org_get,
 )
 
 log = logging.getLogger(__name__)
@@ -189,7 +189,7 @@ def decide_pto():
         decision = payload.get("decision")  # approved | denied
         if decision not in ("approved", "denied"):
             return jsonify({"success": False, "error": "Invalid decision"})
-        entry = PTOEntry.query.get(entry_id)
+        entry = org_get(PTOEntry, entry_id, allow_none=True)
         if not entry:
             return jsonify({"success": False, "error": "Not found"})
         entry.approval_status = decision
@@ -266,7 +266,7 @@ def decide_bid():
         decision = payload.get("decision")  # accepted | declined
         if decision not in ("accepted", "declined"):
             return jsonify({"success": False, "error": "Invalid decision"})
-        bid = ShiftBid.query.get(bid_id)
+        bid = org_get(ShiftBid, bid_id, allow_none=True)
         if not bid:
             return jsonify({"success": False, "error": "Not found"})
         bid.status = decision
@@ -346,7 +346,7 @@ def decide_swap():
         decision = payload.get("decision")  # approved | declined
         if decision not in ("approved", "declined"):
             return jsonify({"success": False, "error": "Invalid decision"})
-        swap = ShiftSwapRequest.query.get(swap_id)
+        swap = org_get(ShiftSwapRequest, swap_id, allow_none=True)
         if not swap:
             return jsonify({"success": False, "error": "Not found"})
         swap.status = decision

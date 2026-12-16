@@ -6,7 +6,7 @@ from datetime import date, timedelta, datetime, timezone
 
 from flask import Blueprint, render_template, request, jsonify
 from app.auth import login_required, supervisor_required, get_current_user
-from app.models import db, ShiftNote, User
+from app.models import db, ShiftNote, User, org_get
 
 log = logging.getLogger(__name__)
 shift_notes_bp = Blueprint("shift_notes", __name__, url_prefix="/shift-notes")
@@ -86,7 +86,7 @@ def save_note():
 
     note_id = data.get("id")
     if note_id:
-        note = ShiftNote.query.get(note_id)
+        note = org_get(ShiftNote, note_id, allow_none=True)
         if not note:
             return jsonify(success=False, error="Not found")
     else:
@@ -118,7 +118,7 @@ def resolve_note():
         return jsonify(success=True, message="Demo mode")
 
     data = request.get_json(silent=True) or {}
-    note = ShiftNote.query.get(data.get("id"))
+    note = org_get(ShiftNote, data.get("id"), allow_none=True)
     if not note:
         return jsonify(success=False, error="Not found")
 
@@ -138,7 +138,7 @@ def delete_note():
         return jsonify(success=True, message="Demo mode")
 
     data = request.get_json(silent=True) or {}
-    note = ShiftNote.query.get(data.get("id"))
+    note = org_get(ShiftNote, data.get("id"), allow_none=True)
     if not note:
         return jsonify(success=False, error="Not found")
 

@@ -5,6 +5,7 @@ from datetime import datetime
 
 from flask import render_template, request, jsonify, redirect, url_for
 from app.auth import login_required, admin_required, get_current_user
+from app.models import org_get
 from app.routes.settings import settings_bp, PROVIDERS, _demo_guard, _clean_token, _friendly_sheet_error
 from config import cfg
 
@@ -320,7 +321,7 @@ def save_connection():
             creds[key] = val
 
     if conn_id:
-        conn = APIConnection.query.get(conn_id)
+        conn = org_get(APIConnection, conn_id, allow_none=True)
         if not conn:
             return jsonify({"success": False, "error": "Connection not found"})
         conn.name = name
@@ -386,7 +387,7 @@ def dry_run_pw_sync():
     if not conn_id:
         return jsonify({"success": False, "error": "No connection ID"})
 
-    conn = APIConnection.query.get(conn_id)
+    conn = org_get(APIConnection, conn_id, allow_none=True)
     if not conn or conn.provider != "peopleware":
         return jsonify({"success": False, "error": "Not a PeopleWare connection"})
 
@@ -555,7 +556,7 @@ def delete_connection():
     conn_id = data.get("id")
     if not conn_id:
         return jsonify({"success": False, "error": "No connection ID"})
-    conn = APIConnection.query.get(conn_id)
+    conn = org_get(APIConnection, conn_id, allow_none=True)
     if not conn:
         return jsonify({"success": False, "error": "Connection not found"})
     db.session.delete(conn)
@@ -572,7 +573,7 @@ def toggle_connection():
     from app.models import db, APIConnection
     data = request.get_json(silent=True) or {}
     conn_id = data.get("id")
-    conn = APIConnection.query.get(conn_id)
+    conn = org_get(APIConnection, conn_id, allow_none=True)
     if not conn:
         return jsonify({"success": False, "error": "Connection not found"})
     conn.is_active = not conn.is_active
@@ -616,7 +617,7 @@ def save_data_feed():
         return jsonify({"success": False, "error": "Google Sheet key is required"})
 
     if feed_id:
-        feed = DataFeed.query.get(feed_id)
+        feed = org_get(DataFeed, feed_id, allow_none=True)
         if not feed:
             return jsonify({"success": False, "error": "Feed not found"})
     else:
@@ -688,7 +689,7 @@ def test_data_feed():
     from app.models import db, DataFeed
     data = request.get_json(silent=True) or {}
     feed_id = data.get("id")
-    feed = DataFeed.query.get(feed_id) if feed_id else None
+    feed = org_get(DataFeed, feed_id, allow_none=True) if feed_id else None
     if not feed:
         return jsonify({"success": False, "error": "Feed not found"})
 
@@ -828,7 +829,7 @@ def delete_data_feed():
         return dg
     from app.models import db, DataFeed
     data = request.get_json(silent=True) or {}
-    feed = DataFeed.query.get(data.get("id"))
+    feed = org_get(DataFeed, data.get("id"), allow_none=True)
     if not feed:
         return jsonify({"success": False, "error": "Feed not found"})
     db.session.delete(feed)
@@ -844,7 +845,7 @@ def toggle_data_feed():
         return dg
     from app.models import db, DataFeed
     data = request.get_json(silent=True) or {}
-    feed = DataFeed.query.get(data.get("id"))
+    feed = org_get(DataFeed, data.get("id"), allow_none=True)
     if not feed:
         return jsonify({"success": False, "error": "Feed not found"})
     feed.is_active = not feed.is_active
@@ -929,7 +930,7 @@ def save_user():
 
     if user_id:
         # Edit existing
-        user = User.query.get(user_id)
+        user = org_get(User, user_id, allow_none=True)
         if not user:
             return jsonify({"success": False, "error": "User not found"})
         user.display_name = name or user.display_name
@@ -1026,7 +1027,7 @@ def toggle_user():
     from app.models import db, User
     data = request.get_json(silent=True) or {}
     user_id = data.get("id")
-    user = User.query.get(user_id)
+    user = org_get(User, user_id, allow_none=True)
     if not user:
         return jsonify({"success": False, "error": "User not found"})
     # Don't let admin deactivate themselves

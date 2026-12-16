@@ -23,7 +23,8 @@ from app.models import (db, EmployeeAvailability, Schedule, Contract,
                         AttendanceEvent, AdherenceException,
                         PTOEntry, TimeOffType,
                         LeaveOfAbsence, LEAVE_TYPES, Accommodation,
-                        org_scope_emp, org_scope_by_employee, org_scope)
+                        org_scope_emp, org_scope_by_employee, org_scope,
+                        org_get)
 
 log = logging.getLogger("serevo.people")
 
@@ -518,7 +519,7 @@ def employee_profile(emp_id):
     # emp_id may be a numeric DB id or a string employee_id like "E1001"
     try:
         numeric_id = int(emp_id)
-        emp = Employee.query.get(numeric_id)
+        emp = org_get(Employee, numeric_id, allow_none=True)
     except (ValueError, TypeError):
         emp = None
 
@@ -691,7 +692,7 @@ def profile_assign():
         if assign_type == "planning_unit":
 
             if assignment_id:
-                obj = EmployeePlanningUnit.query.get(int(assignment_id))
+                obj = org_get(EmployeePlanningUnit, int(assignment_id), allow_none=True)
                 if not obj:
                     return jsonify({"success": False, "error": "Assignment not found."})
                 old_pu_id_before = obj.planning_unit_id
@@ -738,7 +739,7 @@ def profile_assign():
                 ).update({Schedule.planning_unit_id: item_id}, synchronize_session="fetch")
         elif assign_type == "contract":
             if assignment_id:
-                obj = EmployeeContract.query.get(int(assignment_id))
+                obj = org_get(EmployeeContract, int(assignment_id), allow_none=True)
                 if not obj:
                     return jsonify({"success": False, "error": "Assignment not found."})
                 obj.contract_id = item_id
@@ -758,7 +759,7 @@ def profile_assign():
                 db.session.add(obj)
         elif assign_type == "selection":
             if assignment_id:
-                obj = SelectionMember.query.get(int(assignment_id))
+                obj = org_get(SelectionMember, int(assignment_id), allow_none=True)
                 if not obj:
                     return jsonify({"success": False, "error": "Assignment not found."})
                 obj.selection_id = item_id
@@ -780,7 +781,7 @@ def profile_assign():
             ref_date = _dt.datetime.strptime(data["reference_date"], "%Y-%m-%d").date() if data.get("reference_date") else None
             row_index = int(data.get("row_index", 0))
             if assignment_id:
-                obj = EmployeeShiftSequence.query.get(int(assignment_id))
+                obj = org_get(EmployeeShiftSequence, int(assignment_id), allow_none=True)
                 if not obj:
                     return jsonify({"success": False, "error": "Assignment not found."})
                 obj.shift_sequence_id = item_id
@@ -805,7 +806,7 @@ def profile_assign():
         elif assign_type == "work_time_pattern":
             ref_date = _dt.datetime.strptime(data["reference_date"], "%Y-%m-%d").date() if data.get("reference_date") else None
             if assignment_id:
-                obj = EmployeeWorkTimePattern.query.get(int(assignment_id))
+                obj = org_get(EmployeeWorkTimePattern, int(assignment_id), allow_none=True)
                 if not obj:
                     return jsonify({"success": False, "error": "Assignment not found."})
                 obj.work_time_pattern_model_id = item_id
@@ -831,12 +832,12 @@ def profile_assign():
             # Derive planning_unit_id from the quartile entity
             derived_pu = None
             if sq_id:
-                wtp = WeekTimePattern.query.get(sq_id)
+                wtp = org_get(WeekTimePattern, sq_id, allow_none=True)
                 if wtp:
                     derived_pu = wtp.planning_unit_id
             if assignment_id:
                 # Editing an existing quartile record
-                obj = EmployeeQuartile.query.get(int(assignment_id))
+                obj = org_get(EmployeeQuartile, int(assignment_id), allow_none=True)
                 if not obj:
                     return jsonify({"success": False, "error": "Assignment not found."})
                 obj.schedule_quartile_id = sq_id
@@ -866,7 +867,7 @@ def profile_assign():
                 db.session.add(obj)
         elif assign_type == "skill":
             if assignment_id:
-                obj = SkillMapping.query.get(int(assignment_id))
+                obj = org_get(SkillMapping, int(assignment_id), allow_none=True)
                 if not obj:
                     return jsonify({"success": False, "error": "Assignment not found."})
                 if item_id:
@@ -933,7 +934,7 @@ def profile_unassign():
     if not model:
         return jsonify({"success": False, "error": f"Unknown type: {assign_type}"})
 
-    obj = model.query.get(assign_id)
+    obj = org_get(model, assign_id, allow_none=True)
     if not obj:
         return jsonify({"success": False, "error": "Assignment not found."})
 
@@ -943,7 +944,7 @@ def profile_unassign():
         obj.valid_to = _today
         # If end-dating a planning unit, update legacy FK to next active or clear it
         if assign_type == "planning_unit":
-            emp = Employee.query.get(obj.employee_id)
+            emp = org_get(Employee, obj.employee_id, allow_none=True)
             if emp:
                 # Find another current (non-end-dated) assignment for this employee
                 other = EmployeePlanningUnit.query.filter(
@@ -991,7 +992,7 @@ def profile_delete_assignment():
     if not model:
         return jsonify({"success": False, "error": f"Unknown type: {assign_type}"})
 
-    obj = model.query.get(assign_id)
+    obj = org_get(model, assign_id, allow_none=True)
     if not obj:
         return jsonify({"success": False, "error": "Assignment not found."})
 
@@ -1082,7 +1083,7 @@ def coaching_save():
 
     try:
         if session_id:
-            cs = CoachingSession.query.get(session_id)
+            cs = org_get(CoachingSession, session_id, allow_none=True)
             if not cs:
                 return jsonify({"success": False, "error": "Session not found."})
         else:
@@ -1117,7 +1118,7 @@ def coaching_delete():
     data = request.get_json(silent=True) or {}
     session_id = data.get("id")
 
-    cs = CoachingSession.query.get(session_id)
+    cs = org_get(CoachingSession, session_id, allow_none=True)
     if not cs:
         return jsonify({"success": False, "error": "Session not found."})
 
@@ -1151,7 +1152,7 @@ def loa_save():
     loa_id = data.get("id")
 
     if loa_id:
-        rec = LeaveOfAbsence.query.get(int(loa_id))
+        rec = org_get(LeaveOfAbsence, int(loa_id), allow_none=True)
         if not rec:
             return jsonify({"success": False, "error": "Record not found"})
     else:
@@ -1181,7 +1182,7 @@ def loa_delete():
         return dg
     data = request.get_json(silent=True) or {}
     loa_id = data.get("id")
-    rec = LeaveOfAbsence.query.get(int(loa_id))
+    rec = org_get(LeaveOfAbsence, int(loa_id), allow_none=True)
     if not rec:
         return jsonify({"success": False, "error": "Record not found"})
     db.session.delete(rec)
@@ -1413,7 +1414,7 @@ def save_attendance_event():
         uid = u.id if u else None
 
     if event_id:
-        ev = AttendanceEvent.query.get(event_id)
+        ev = org_get(AttendanceEvent, event_id, allow_none=True)
         if not ev:
             return jsonify(success=False, error="Event not found")
         ev.employee_id = employee_id
@@ -1451,7 +1452,7 @@ def delete_attendance_event():
     if not event_id:
         return jsonify(success=False, error="Missing event id")
 
-    ev = AttendanceEvent.query.get(event_id)
+    ev = org_get(AttendanceEvent, event_id, allow_none=True)
     if not ev:
         return jsonify(success=False, error="Event not found")
 
@@ -1581,7 +1582,7 @@ def delete_pto_entry():
     if not entry_id:
         return jsonify(success=False, error="Missing entry id")
 
-    entry = PTOEntry.query.get(entry_id)
+    entry = org_get(PTOEntry, entry_id, allow_none=True)
     if not entry:
         return jsonify(success=False, error="Entry not found")
 
@@ -1621,7 +1622,7 @@ def pto_impact():
     except (ValueError, TypeError):
         return jsonify(success=False, error="Invalid date")
 
-    emp = Employee.query.get(employee_id)
+    emp = org_get(Employee, employee_id, allow_none=True)
     if not emp:
         return jsonify(success=False, error="Employee not found")
 

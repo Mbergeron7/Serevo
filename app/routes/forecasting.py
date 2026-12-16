@@ -1237,7 +1237,7 @@ def save_scenario():
 @supervisor_required
 def delete_scenario():
     """Delete a saved scenario."""
-    from app.models import db, ForecastScenario
+    from app.models import db, ForecastScenario, org_get
     dg = _demo_guard()
     if dg:
         return dg
@@ -1247,7 +1247,7 @@ def delete_scenario():
     if not sid:
         return jsonify(success=False, error="Scenario ID required")
 
-    scenario = ForecastScenario.query.get(int(sid))
+    scenario = org_get(ForecastScenario, int(sid), allow_none=True)
     if not scenario:
         return jsonify(success=False, error="Scenario not found")
 
@@ -1264,7 +1264,7 @@ def push_scenario():
     Re-runs generate + Erlang C with the scenario's saved settings,
     then marks it as the active scenario.
     """
-    from app.models import db, ForecastScenario, PlanningUnit
+    from app.models import db, ForecastScenario, PlanningUnit, org_get
     dg = _demo_guard()
     if dg:
         return dg
@@ -1274,11 +1274,11 @@ def push_scenario():
     if not sid:
         return jsonify(success=False, error="Scenario ID required")
 
-    scenario = ForecastScenario.query.get(int(sid))
+    scenario = org_get(ForecastScenario, int(sid), allow_none=True)
     if not scenario:
         return jsonify(success=False, error="Scenario not found")
 
-    unit = PlanningUnit.query.get(scenario.planning_unit_id)
+    unit = org_get(PlanningUnit, scenario.planning_unit_id, allow_none=True)
     if not unit:
         return jsonify(success=False, error="Planning unit not found")
 

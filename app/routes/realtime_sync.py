@@ -72,7 +72,8 @@ def _decode_status(raw_status):
         _sid_cache.clear()
         # Source 1: SegmentCode.external_ids (JSON array on each activity)
         try:
-            codes = SegmentCode.query.all()
+            from app.models import org_scope
+            codes = org_scope(SegmentCode.query, SegmentCode).all()
             for sc in codes:
                 for ext_id in (sc.get_external_ids() or []):
                     _sid_cache[ext_id.strip()] = sc.label

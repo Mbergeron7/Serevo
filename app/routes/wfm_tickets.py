@@ -12,7 +12,7 @@ from datetime import datetime, timezone, date, timedelta
 
 from flask import Blueprint, render_template, request, jsonify, Response
 from app.auth import login_required, get_current_user
-from app.models import db, WfmTicket, WfmTicketComment, WfmTicketHistory, User, org_scope
+from app.models import db, WfmTicket, WfmTicketComment, WfmTicketHistory, User, org_scope, org_get
 from sqlalchemy import func, case
 
 log = logging.getLogger(__name__)
@@ -238,7 +238,7 @@ def get_ticket(ticket_id):
         data = get_demo_wfm_ticket(ticket_id)
         return jsonify(success=True, **data)
 
-    ticket = WfmTicket.query.get_or_404(ticket_id)
+    ticket = org_get(WfmTicket, ticket_id)
 
     # Non-analysts can only view their own tickets
     is_analyst = _is_wfm_analyst(user)
@@ -272,7 +272,7 @@ def update_ticket():
     if not ticket_id:
         return jsonify(success=False, error="Missing ticket id"), 400
 
-    ticket = WfmTicket.query.get_or_404(ticket_id)
+    ticket = org_get(WfmTicket, ticket_id)
 
     # Non-analysts can only update their own open tickets
     if not _is_wfm_analyst(user) and ticket.submitted_by != user["id"]:
@@ -351,7 +351,7 @@ def quick_assign():
     if not ticket_id:
         return jsonify(success=False, error="Missing ticket_id"), 400
 
-    ticket = WfmTicket.query.get_or_404(ticket_id)
+    ticket = org_get(WfmTicket, ticket_id)
     old_name = ticket.assignee.display_name if ticket.assignee else None
     ticket.assigned_to = assignee_id
     new_name = User.query.get(assignee_id).display_name if assignee_id else None
@@ -375,7 +375,7 @@ def archive_ticket():
 
     data = request.get_json(silent=True) or {}
     ticket_id = data.get("ticket_id")
-    ticket = WfmTicket.query.get_or_404(ticket_id)
+    ticket = org_get(WfmTicket, ticket_id)
     ticket.is_archived = True
     _log_history(ticket.id, user["id"], "archived")
     db.session.commit()
@@ -396,7 +396,7 @@ def restore_ticket():
 
     data = request.get_json(silent=True) or {}
     ticket_id = data.get("ticket_id")
-    ticket = WfmTicket.query.get_or_404(ticket_id)
+    ticket = org_get(WfmTicket, ticket_id)
     ticket.is_archived = False
     ticket.is_deleted = False
     _log_history(ticket.id, user["id"], "restored")
@@ -418,7 +418,7 @@ def delete_ticket():
 
     data = request.get_json(silent=True) or {}
     ticket_id = data.get("ticket_id")
-    ticket = WfmTicket.query.get_or_404(ticket_id)
+    ticket = org_get(WfmTicket, ticket_id)
     ticket.is_deleted = True
     _log_history(ticket.id, user["id"], "deleted")
     db.session.commit()
@@ -439,7 +439,7 @@ def permanent_delete_ticket():
 
     data = request.get_json(silent=True) or {}
     ticket_id = data.get("ticket_id")
-    ticket = WfmTicket.query.get_or_404(ticket_id)
+    ticket = org_get(WfmTicket, ticket_id)
     # Delete related records first to avoid FK constraint issues
     from app.models import WfmTicketComment, WfmTicketHistory
     WfmTicketHistory.query.filter_by(ticket_id=ticket.id).delete()
@@ -795,7 +795,7 @@ def add_comment():
     if not ticket_id or not body:
         return jsonify(success=False, error="Ticket ID and comment body required"), 400
 
-    ticket = WfmTicket.query.get_or_404(ticket_id)
+    ticket = org_get(WfmTicket, ticket_id)
 
     # Non-analysts can only comment on their own tickets
     if not _is_wfm_analyst(user) and ticket.submitted_by != user["id"]:
@@ -836,7 +836,7 @@ def toggle_wfm_access():
     if not target_user_id:
         return jsonify(success=False, error="Missing user_id"), 400
 
-    target = User.query.get_or_404(target_user_id)
+    target = org_get(User, target_user_id)
     target.wfm_access = bool(grant)
     db.session.commit()
 

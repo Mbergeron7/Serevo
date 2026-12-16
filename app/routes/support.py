@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 from flask import Blueprint, render_template, request, jsonify
 from app.auth import login_required, get_current_user
-from app.models import db, SupportTicket, TicketComment, User
+from app.models import db, SupportTicket, TicketComment, User, org_get
 
 log = logging.getLogger(__name__)
 support_bp = Blueprint("support", __name__, url_prefix="/support")
@@ -114,7 +114,7 @@ def get_ticket(ticket_id):
         data = get_demo_support_ticket(ticket_id)
         return jsonify(success=True, **data)
 
-    ticket = SupportTicket.query.get_or_404(ticket_id)
+    ticket = org_get(SupportTicket, ticket_id)
 
     # Non-admins can only view their own tickets
     if user.get("role") != "admin" and ticket.submitted_by != user["id"]:
@@ -138,7 +138,7 @@ def update_ticket():
     if not ticket_id:
         return jsonify(success=False, error="Missing ticket id"), 400
 
-    ticket = SupportTicket.query.get_or_404(ticket_id)
+    ticket = org_get(SupportTicket, ticket_id)
 
     # Non-admins can only update their own open tickets (subject/description)
     if user.get("role") != "admin" and ticket.submitted_by != user["id"]:
@@ -180,7 +180,7 @@ def add_comment():
     if not ticket_id or not body:
         return jsonify(success=False, error="Ticket ID and comment body required"), 400
 
-    ticket = SupportTicket.query.get_or_404(ticket_id)
+    ticket = org_get(SupportTicket, ticket_id)
 
     # Non-admins can only comment on their own tickets
     if user.get("role") != "admin" and ticket.submitted_by != user["id"]:

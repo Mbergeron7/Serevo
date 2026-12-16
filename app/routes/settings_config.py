@@ -5,6 +5,7 @@ from datetime import datetime
 
 from flask import render_template, request, jsonify, redirect, url_for
 from app.auth import login_required, admin_required, get_current_user
+from app.models import org_get
 from app.routes.settings import settings_bp, _demo_guard, _parse_date
 from app.constants import DEFAULT_TIMEZONE
 
@@ -62,7 +63,7 @@ def planning_units_save():
     d = request.json or {}
     try:
         if d.get("id"):
-            item = PlanningUnit.query.get(int(d["id"]))
+            item = org_get(PlanningUnit, int(d["id"]), allow_none=True)
             if not item:
                 return jsonify(success=False, error="Not found")
         else:
@@ -207,7 +208,7 @@ def planning_units_delete():
     d = request.json or {}
     try:
         pu_id = int(d["id"])
-        item = PlanningUnit.query.get(pu_id)
+        item = org_get(PlanningUnit, pu_id, allow_none=True)
         if item:
             # Build list of all tables that reference planning_unit_id
             # and whether the column is nullable (UPDATE NULL) or not (DELETE).
@@ -277,7 +278,7 @@ def planning_units_archive():
     d = request.json or {}
     try:
         pu_id = int(d["id"])
-        item = PlanningUnit.query.get(pu_id)
+        item = org_get(PlanningUnit, pu_id, allow_none=True)
         if not item:
             return jsonify(success=False, error="LOB not found")
         # Toggle: if currently active → archive; if archived → restore
@@ -340,7 +341,9 @@ def skills_save():
     from app.models import SkillGroup, db
     d = request.json or {}
     try:
-        item = SkillGroup.query.get(int(d["id"])) if d.get("id") else SkillGroup()
+        item = org_get(SkillGroup, int(d["id"]), allow_none=True) if d.get("id") else SkillGroup()
+        if d.get("id") and not item:
+            return jsonify(success=False, error="Not found")
         item.name = d["name"]
         item.description = d.get("description", "")
         item.is_active = bool(d.get("is_active", True))
@@ -362,7 +365,7 @@ def skills_delete():
     from app.models import SkillGroup, db
     d = request.json or {}
     try:
-        item = SkillGroup.query.get(int(d["id"]))
+        item = org_get(SkillGroup, int(d["id"]), allow_none=True)
         if item:
             db.session.delete(item)
             db.session.commit()
@@ -411,7 +414,9 @@ def selections_save():
     from app.models import Selection, db
     d = request.json or {}
     try:
-        item = Selection.query.get(int(d["id"])) if d.get("id") else Selection()
+        item = org_get(Selection, int(d["id"]), allow_none=True) if d.get("id") else Selection()
+        if d.get("id") and not item:
+            return jsonify(success=False, error="Not found")
         item.name = d["name"]
         item.description = d.get("description", "")
         item.is_active = bool(d.get("is_active", True))
@@ -433,7 +438,7 @@ def selections_delete():
     from app.models import Selection, db
     d = request.json or {}
     try:
-        item = Selection.query.get(int(d["id"]))
+        item = org_get(Selection, int(d["id"]), allow_none=True)
         if item:
             db.session.delete(item)
             db.session.commit()
@@ -496,7 +501,9 @@ def shift_sequences_save():
     d = request.json or {}
     try:
         is_new = not d.get("id")
-        item = ShiftSequence.query.get(int(d["id"])) if not is_new else ShiftSequence()
+        item = org_get(ShiftSequence, int(d["id"]), allow_none=True) if not is_new else ShiftSequence()
+        if not is_new and not item:
+            return jsonify(success=False, error="Not found")
         item.name = d["name"]
         item.cycle_weeks = int(d.get("cycle_weeks", 1))
         item.is_active = bool(d.get("is_active", True))
@@ -529,7 +536,7 @@ def shift_sequences_delete():
     from app.models import ShiftSequence, db
     d = request.json or {}
     try:
-        item = ShiftSequence.query.get(int(d["id"]))
+        item = org_get(ShiftSequence, int(d["id"]), allow_none=True)
         if item:
             db.session.delete(item)
             db.session.commit()
@@ -612,7 +619,7 @@ def special_days_save():
     try:
         sd_id = data.get("id")
         if sd_id:
-            sd = SpecialDay.query.get(sd_id)
+            sd = org_get(SpecialDay, sd_id, allow_none=True)
             if not sd:
                 return jsonify(success=False, error="Not found")
         else:
@@ -650,7 +657,7 @@ def special_days_delete():
         return dg
     from app.models import SpecialDay, db
     data = request.get_json(force=True)
-    sd = SpecialDay.query.get(data.get("id"))
+    sd = org_get(SpecialDay, data.get("id"), allow_none=True)
     if not sd:
         return jsonify(success=False, error="Not found")
     db.session.delete(sd)
@@ -768,7 +775,9 @@ def day_types_save():
     from app.models import DayType, db
     d = request.json or {}
     try:
-        item = DayType.query.get(int(d["id"])) if d.get("id") else DayType()
+        item = org_get(DayType, int(d["id"]), allow_none=True) if d.get("id") else DayType()
+        if d.get("id") and not item:
+            return jsonify(success=False, error="Not found")
         item.name = d["name"]
         item.color = d.get("color", "#ef4444")
         item.is_holiday = bool(d.get("is_holiday", False))
@@ -791,7 +800,7 @@ def day_types_delete():
     from app.models import DayType, db
     d = request.json or {}
     try:
-        item = DayType.query.get(int(d["id"]))
+        item = org_get(DayType, int(d["id"]), allow_none=True)
         if item:
             db.session.delete(item)
             db.session.commit()
@@ -810,7 +819,9 @@ def planning_calendars_save():
     from app.models import PlanningCalendar, db
     d = request.json or {}
     try:
-        item = PlanningCalendar.query.get(int(d["id"])) if d.get("id") else PlanningCalendar()
+        item = org_get(PlanningCalendar, int(d["id"]), allow_none=True) if d.get("id") else PlanningCalendar()
+        if d.get("id") and not item:
+            return jsonify(success=False, error="Not found")
         item.name = d["name"]
         if not d.get("id"):
             db.session.add(item)
@@ -830,7 +841,7 @@ def planning_calendars_delete():
     from app.models import PlanningCalendar, db
     d = request.json or {}
     try:
-        item = PlanningCalendar.query.get(int(d["id"]))
+        item = org_get(PlanningCalendar, int(d["id"]), allow_none=True)
         if item:
             db.session.delete(item)
             db.session.commit()
@@ -843,6 +854,7 @@ def planning_calendars_delete():
 @settings_bp.route("/planning-calendars/<int:cal_id>/entries")
 @admin_required
 def calendar_entries_list(cal_id):
+    org_get(PlanningCalendar, cal_id)  # verify ownership
     from app.models import CalendarEntry
     entries = CalendarEntry.query.filter_by(calendar_id=cal_id)\
               .order_by(CalendarEntry.date).all()
@@ -881,7 +893,7 @@ def calendar_entries_delete():
     from app.models import CalendarEntry, db
     d = request.json or {}
     try:
-        item = CalendarEntry.query.get(int(d["id"]))
+        item = org_get(CalendarEntry, int(d["id"]), allow_none=True)
         if item:
             db.session.delete(item)
             db.session.commit()
@@ -902,7 +914,7 @@ def prepopulate_ontario_holidays(cal_id):
     if dg:
         return dg
 
-    cal = PlanningCalendar.query.get(cal_id)
+    cal = org_get(PlanningCalendar, cal_id, allow_none=True)
     if not cal:
         return jsonify(success=False, error="Calendar not found")
 

@@ -218,8 +218,8 @@ def summary():
         # -- PTO by type --
         pto_by_type = []
         try:
-            from app.models import TimeOffType
-            types = TimeOffType.query.all()
+            from app.models import TimeOffType, org_scope
+            types = org_scope(TimeOffType.query, TimeOffType).all()
             for t in types:
                 cnt_q = PTOEntry.query.filter(
                     PTOEntry.time_off_type_id == t.id,
@@ -1170,8 +1170,8 @@ def pto_leave():
         # By type
         by_type = []
         try:
-            from app.models import TimeOffType
-            types = TimeOffType.query.all()
+            from app.models import TimeOffType, org_scope
+            types = org_scope(TimeOffType.query, TimeOffType).all()
             for t in types:
                 cnt = sum(1 for p in ptos if p.time_off_type_id == t.id and p.approval_status == "approved")
                 if cnt:

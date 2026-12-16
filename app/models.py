@@ -169,6 +169,69 @@ def org_scope(query, model):
     return query
 
 
+def org_get(model, record_id, *, allow_none=False):
+    """Fetch a record by primary key AND verify it belongs to the active org.
+
+    Models with ``organization_id``: checked directly.
+    Models with ``employee_id`` FK (PTOEntry, Schedule, …): checked via
+    the linked Employee's org.
+    Models with ``planning_unit_id`` FK: checked via the linked PU's org.
+    Models with ``submitted_by`` / ``user_id`` FK: checked via User's org.
+
+    Returns the record, or aborts 404 if not found / wrong org.
+    With ``allow_none=True``, returns None instead of aborting.
+    """
+    from flask import abort
+    record = model.query.get(record_id)
+    if record is None:
+        if allow_none:
+            return None
+        abort(404)
+
+    org_id = _get_active_org_id()
+    if not org_id:
+        return record  # no org context (e.g., super admin, CLI)
+
+    # Direct org_id column
+    if hasattr(record, 'organization_id') and record.organization_id is not None:
+        if record.organization_id != org_id:
+            if allow_none:
+                return None
+            abort(404)
+        return record
+
+    # Via employee FK
+    if hasattr(record, 'employee_id') and record.employee_id is not None:
+        emp_ids = _org_emp_ids()
+        if emp_ids is not None and record.employee_id not in emp_ids:
+            if allow_none:
+                return None
+            abort(404)
+        return record
+
+    # Via planning_unit_id FK
+    if hasattr(record, 'planning_unit_id') and record.planning_unit_id is not None:
+        pu_ids = _org_pu_ids()
+        if pu_ids is not None and record.planning_unit_id not in pu_ids:
+            if allow_none:
+                return None
+            abort(404)
+        return record
+
+    # Via submitted_by / user_id FK
+    for col_name in ('submitted_by', 'user_id'):
+        uid = getattr(record, col_name, None)
+        if uid is not None:
+            user_ids = _org_user_ids()
+            if user_ids is not None and uid not in user_ids:
+                if allow_none:
+                    return None
+                abort(404)
+            return record
+
+    return record  # model has no org-linkable FK — pass through
+
+
 # ═══════════════════════════════════════════════════════════════
 # ORGANIZATION — Multi-tenancy foundation
 # ═══════════════════════════════════════════════════════════════

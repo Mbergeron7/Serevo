@@ -4,6 +4,7 @@ import logging
 
 from flask import render_template, request, jsonify
 from app.auth import admin_required, get_current_user
+from app.models import org_get
 from app.routes.settings import settings_bp, _demo_guard
 
 log = logging.getLogger("serevo.settings")
@@ -92,7 +93,7 @@ def save_segment():
         return jsonify({"success": False, "error": "Code and label are required"})
 
     if seg_id:
-        seg = SegmentCode.query.get(seg_id)
+        seg = org_get(SegmentCode, seg_id, allow_none=True)
         if not seg:
             return jsonify({"success": False, "error": "Segment not found"})
         seg.code = code
@@ -134,7 +135,7 @@ def delete_segment():
         return dg
     from app.models import db, SegmentCode
     data = request.get_json(silent=True) or {}
-    seg = SegmentCode.query.get(data.get("id"))
+    seg = org_get(SegmentCode, data.get("id"), allow_none=True)
     if not seg:
         return jsonify({"success": False, "error": "Segment not found"})
     if seg.is_default:
@@ -170,7 +171,7 @@ def save_shift():
     shift_category = data.get("shift_category", "any") or "any"
 
     if shift_id:
-        shift = ShiftTemplate.query.get(shift_id)
+        shift = org_get(ShiftTemplate, shift_id, allow_none=True)
         if not shift:
             return jsonify({"success": False, "error": "Shift template not found"})
         shift.name = name
@@ -207,7 +208,7 @@ def delete_shift():
         return dg
     from app.models import db, ShiftTemplate
     data = request.get_json(silent=True) or {}
-    shift = ShiftTemplate.query.get(data.get("id"))
+    shift = org_get(ShiftTemplate, data.get("id"), allow_none=True)
     if not shift:
         return jsonify({"success": False, "error": "Shift template not found"})
     db.session.delete(shift)
@@ -230,7 +231,7 @@ def save_lob_setting():
     pu_id = data.get("planning_unit_id")
 
     if setting_id:
-        setting = LOBSetting.query.get(setting_id)
+        setting = org_get(LOBSetting, setting_id, allow_none=True)
         if not setting:
             return jsonify({"success": False, "error": "LOB setting not found"})
     else:
@@ -269,7 +270,7 @@ def delete_lob_setting():
         return dg
     from app.models import db, LOBSetting
     data = request.get_json(silent=True) or {}
-    setting = LOBSetting.query.get(data.get("id"))
+    setting = org_get(LOBSetting, data.get("id"), allow_none=True)
     if not setting:
         return jsonify({"success": False, "error": "LOB setting not found"})
     db.session.delete(setting)
@@ -294,7 +295,7 @@ def save_time_off_type():
         return jsonify({"success": False, "error": "Code and label are required"})
 
     if tid:
-        t = TimeOffType.query.get(tid)
+        t = org_get(TimeOffType, tid, allow_none=True)
         if not t:
             return jsonify({"success": False, "error": "Not found"})
     else:
@@ -322,7 +323,7 @@ def delete_time_off_type():
         return dg
     from app.models import db, TimeOffType
     data = request.get_json(silent=True) or {}
-    t = TimeOffType.query.get(data.get("id"))
+    t = org_get(TimeOffType, data.get("id"), allow_none=True)
     if not t:
         return jsonify({"success": False, "error": "Not found"})
     if t.is_default:
@@ -348,7 +349,7 @@ def save_overtime_rule():
         return jsonify({"success": False, "error": "Name is required"})
 
     if rid:
-        r = OvertimeRule.query.get(rid)
+        r = org_get(OvertimeRule, rid, allow_none=True)
         if not r:
             return jsonify({"success": False, "error": "Not found"})
     else:
@@ -376,7 +377,7 @@ def delete_overtime_rule():
         return dg
     from app.models import db, OvertimeRule
     data = request.get_json(silent=True) or {}
-    r = OvertimeRule.query.get(data.get("id"))
+    r = org_get(OvertimeRule, data.get("id"), allow_none=True)
     if not r:
         return jsonify({"success": False, "error": "Not found"})
     db.session.delete(r)
@@ -400,7 +401,7 @@ def save_schedule_rule():
         return jsonify({"success": False, "error": "Name is required"})
 
     if rid:
-        r = ScheduleRule.query.get(rid)
+        r = org_get(ScheduleRule, rid, allow_none=True)
         if not r:
             return jsonify({"success": False, "error": "Not found"})
     else:
@@ -428,7 +429,7 @@ def delete_schedule_rule():
         return dg
     from app.models import db, ScheduleRule
     data = request.get_json(silent=True) or {}
-    r = ScheduleRule.query.get(data.get("id"))
+    r = org_get(ScheduleRule, data.get("id"), allow_none=True)
     if not r:
         return jsonify({"success": False, "error": "Not found"})
     if r.is_default:
@@ -458,7 +459,7 @@ def save_holiday():
     hdate = dt.strptime(date_str, "%Y-%m-%d").date()
 
     if hid:
-        h = Holiday.query.get(hid)
+        h = org_get(Holiday, hid, allow_none=True)
         if not h:
             return jsonify({"success": False, "error": "Not found"})
     else:
@@ -485,7 +486,7 @@ def delete_holiday():
         return dg
     from app.models import db, Holiday
     data = request.get_json(silent=True) or {}
-    h = Holiday.query.get(data.get("id"))
+    h = org_get(Holiday, data.get("id"), allow_none=True)
     if not h:
         return jsonify({"success": False, "error": "Not found"})
     db.session.delete(h)
@@ -509,7 +510,7 @@ def save_skill_group():
         return jsonify({"success": False, "error": "Name is required"})
 
     if gid:
-        g = SkillGroup.query.get(gid)
+        g = org_get(SkillGroup, gid, allow_none=True)
         if not g:
             return jsonify({"success": False, "error": "Not found"})
     else:
@@ -570,7 +571,7 @@ def delete_skill_group():
         return dg
     from app.models import db, SkillGroup
     data = request.get_json(silent=True) or {}
-    g = SkillGroup.query.get(data.get("id"))
+    g = org_get(SkillGroup, data.get("id"), allow_none=True)
     if not g:
         return jsonify({"success": False, "error": "Not found"})
     db.session.delete(g)
@@ -595,7 +596,7 @@ def save_adherence_exception():
         return jsonify({"success": False, "error": "Code and label are required"})
 
     if aid:
-        a = AdherenceException.query.get(aid)
+        a = org_get(AdherenceException, aid, allow_none=True)
         if not a:
             return jsonify({"success": False, "error": "Not found"})
     else:
@@ -621,7 +622,7 @@ def delete_adherence_exception():
         return dg
     from app.models import db, AdherenceException
     data = request.get_json(silent=True) or {}
-    a = AdherenceException.query.get(data.get("id"))
+    a = org_get(AdherenceException, data.get("id"), allow_none=True)
     if not a:
         return jsonify({"success": False, "error": "Not found"})
     if a.is_default:
@@ -647,7 +648,7 @@ def save_alert_config():
         return jsonify({"success": False, "error": "Name is required"})
 
     if aid:
-        a = AlertConfig.query.get(aid)
+        a = org_get(AlertConfig, aid, allow_none=True)
         if not a:
             return jsonify({"success": False, "error": "Not found"})
     else:
@@ -676,7 +677,7 @@ def delete_alert_config():
         return dg
     from app.models import db, AlertConfig
     data = request.get_json(silent=True) or {}
-    a = AlertConfig.query.get(data.get("id"))
+    a = org_get(AlertConfig, data.get("id"), allow_none=True)
     if not a:
         return jsonify({"success": False, "error": "Not found"})
     db.session.delete(a)
@@ -728,7 +729,7 @@ def save_lob_mapping():
         return jsonify({"success": False, "error": "Both source name and planning unit are required"})
 
     if mid:
-        m = LobMapping.query.get(mid)
+        m = org_get(LobMapping, mid, allow_none=True)
         if not m:
             return jsonify({"success": False, "error": "Not found"})
     else:
@@ -759,7 +760,7 @@ def delete_lob_mapping():
         return dg
     from app.models import db, LobMapping
     data = request.get_json(silent=True) or {}
-    m = LobMapping.query.get(data.get("id"))
+    m = org_get(LobMapping, data.get("id"), allow_none=True)
     if not m:
         return jsonify({"success": False, "error": "Not found"})
     db.session.delete(m)

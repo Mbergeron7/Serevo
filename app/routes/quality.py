@@ -9,7 +9,7 @@ import datetime as _dt
 
 from flask import Blueprint, render_template, request, jsonify
 from app.auth import login_required, admin_required, supervisor_required, get_current_user
-from app.models import db, QualityEvaluation, Employee, AnalyticsIntegration, PlanningUnit, org_scope_emp, org_scope_by_employee
+from app.models import db, QualityEvaluation, Employee, AnalyticsIntegration, PlanningUnit, org_scope_emp, org_scope_by_employee, org_get
 from app.constants import LOB_ALL_LABEL
 
 log = logging.getLogger("serevo.quality")
@@ -135,7 +135,7 @@ def api_eval_save():
 
     try:
         if eval_id:
-            ev = QualityEvaluation.query.get(eval_id)
+            ev = org_get(QualityEvaluation, eval_id, allow_none=True)
             if not ev:
                 return jsonify({"success": False, "error": "Evaluation not found."}), 404
         else:
@@ -177,7 +177,7 @@ def api_eval_delete():
         return jsonify(ok=True, demo=True, message="Changes are not saved in demo mode.")
 
     data = request.get_json(silent=True) or {}
-    ev = QualityEvaluation.query.get(data.get("id"))
+    ev = org_get(QualityEvaluation, data.get("id"), allow_none=True)
     if not ev:
         return jsonify({"success": False, "error": "Evaluation not found."}), 404
     try:
@@ -232,7 +232,7 @@ def api_integration_save():
     try:
         rec_id = data.get("id")
         if rec_id:
-            integ = AnalyticsIntegration.query.get(rec_id)
+            integ = org_get(AnalyticsIntegration, rec_id, allow_none=True)
             if not integ:
                 return jsonify({"success": False, "error": "Integration not found."}), 404
         else:
@@ -264,7 +264,7 @@ def api_integration_delete():
         return jsonify(ok=True, demo=True, message="Changes are not saved in demo mode.")
 
     data = request.get_json(silent=True) or {}
-    integ = AnalyticsIntegration.query.get(data.get("id"))
+    integ = org_get(AnalyticsIntegration, data.get("id"), allow_none=True)
     if not integ:
         return jsonify({"success": False, "error": "Integration not found."}), 404
     try:
@@ -327,7 +327,7 @@ def webhook_receive(webhook_key):
 
             employee = None
             if employee_id:
-                employee = Employee.query.get(int(employee_id))
+                employee = org_get(Employee, int(employee_id), allow_none=True)
             if not employee and agent_ext_id:
                 employee = org_scope_emp().filter(
                     (Employee.external_id_1 == str(agent_ext_id)) |

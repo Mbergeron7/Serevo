@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 from flask import Blueprint, render_template, request, jsonify
 from app.auth import login_required, supervisor_required, get_current_user
-from app.models import db, Announcement, User, org_scope
+from app.models import db, Announcement, User, org_scope, org_get
 
 log = logging.getLogger(__name__)
 announce_bp = Blueprint("announcements", __name__, url_prefix="/announcements")
@@ -108,12 +108,11 @@ def save_announcement():
 
     ann_id = data.get("id")
     if ann_id:
-        ann = Announcement.query.get(ann_id)
+        ann = org_get(Announcement, ann_id, allow_none=True)
         if not ann:
             return jsonify(success=False, error="Not found")
     else:
         ann = Announcement(created_by=user["id"])
-        # Set organization_id on new announcements
         from app.models import _get_active_org_id
         ann.organization_id = _get_active_org_id()
         db.session.add(ann)
@@ -165,7 +164,7 @@ def delete_announcement():
         return jsonify(success=True, message="Demo mode")
 
     data = request.get_json(silent=True) or {}
-    ann = Announcement.query.get(data.get("id"))
+    ann = org_get(Announcement, data.get("id"), allow_none=True)
     if not ann:
         return jsonify(success=False, error="Not found")
 
