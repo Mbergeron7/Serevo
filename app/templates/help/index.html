@@ -63,6 +63,8 @@
       <a href="#documents" class="help-chip" onclick="openSection('documents')">Documents</a>
       <a href="#announcements" class="help-chip" onclick="openSection('announcements')">Announcements</a>
       <a href="#audit-log" class="help-chip" onclick="openSection('audit-log')">Audit Log</a>
+      <a href="#notifications" class="help-chip" onclick="openSection('notifications')">Notifications</a>
+      <a href="#organizations" class="help-chip" onclick="openSection('organizations')">Organizations</a>
       <a href="#global-search" class="help-chip" onclick="openSection('global-search')">Search</a>
       <a href="#support" class="help-chip" onclick="openSection('support')">Support</a>
     </div>
@@ -2172,6 +2174,88 @@
 
       <h3>Announcements &amp; Training</h3>
       <p>View organization-wide announcements on the Self-Service page. Pinned announcements appear at the top. Your assigned training modules and their due dates are also visible here.</p>
+    </div>
+  </div>
+
+  <!-- ============================================================ -->
+  <!-- NOTIFICATIONS -->
+  <!-- ============================================================ -->
+  <div class="help-section" id="notifications" data-keywords="notifications bell alerts push browser notify schedule pto swap approval reminder badge count preferences">
+    <div class="help-header" onclick="toggleSection(this)">
+      <h2>Notifications</h2><span class="help-chevron">▸</span>
+    </div>
+    <div class="help-body">
+      <p>Notifications keep you informed about events that need your attention — PTO requests, schedule publications, shift swap decisions, approval outcomes, and system alerts.</p>
+
+      <h3>Viewing Notifications</h3>
+      <p>Click the <strong>bell icon</strong> in the top-right navigation bar. A red badge shows the count of unread notifications. The dropdown lists your most recent notifications with:</p>
+      <ul style="margin:6px 0 12px 20px;font-size:.88rem;line-height:1.7;">
+        <li><strong>Title</strong> — a brief summary (e.g., "PTO Approved", "Schedule Published")</li>
+        <li><strong>Message</strong> — details about the event</li>
+        <li><strong>Timestamp</strong> — when the notification was created</li>
+        <li><strong>Link</strong> — click to navigate directly to the related page</li>
+      </ul>
+      <p>Notifications are marked as read when you open the dropdown. Unread notifications appear highlighted.</p>
+
+      <h3>Notification Types</h3>
+      <ul style="margin:6px 0 12px 20px;font-size:.88rem;line-height:1.7;">
+        <li><strong>Schedule</strong> — your schedule has been published or updated</li>
+        <li><strong>PTO</strong> — a time-off request was approved, denied, or submitted</li>
+        <li><strong>Shift Swap</strong> — a swap request was sent, accepted, or resolved</li>
+        <li><strong>Shift Bidding</strong> — bidding window opened, lottery run, or results published</li>
+        <li><strong>Approval</strong> — an item needs your approval (supervisors/admins)</li>
+        <li><strong>Announcement</strong> — a new organization-wide announcement was posted</li>
+        <li><strong>Training</strong> — a training module was assigned or is due soon</li>
+        <li><strong>System</strong> — data import completed, sync finished, or errors detected</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ============================================================ -->
+  <!-- ORGANIZATIONS -->
+  <!-- ============================================================ -->
+  <div class="help-section" id="organizations" data-keywords="organizations multi-tenant client org tenant switch create delete manage users separate data isolation slug domain super admin">
+    <div class="help-header" onclick="toggleSection(this)">
+      <h2>Organizations (Super Admin)</h2><span class="help-chevron">▸</span>
+    </div>
+    <div class="help-body">
+      <p>{{ brand_name }} supports <strong>multi-tenant architecture</strong> — each client organization has its own completely isolated set of data, users, and settings. The Organizations page is accessible only to super administrators.</p>
+
+      <h3>Key Concepts</h3>
+      <ul style="margin:6px 0 12px 20px;font-size:.88rem;line-height:1.7;">
+        <li><strong>Organization</strong> — a separate tenant with its own employees, schedules, forecasts, settings, and user accounts. Data never bleeds between organizations.</li>
+        <li><strong>Slug</strong> — a URL-safe identifier for the organization (e.g., "acme"). Used internally for routing.</li>
+        <li><strong>Domain</strong> — an optional domain name associated with the organization (e.g., "acme.com"). Used for branding and identification.</li>
+      </ul>
+
+      <h3>Creating an Organization</h3>
+      <ol style="margin:6px 0 12px 20px;font-size:.88rem;line-height:1.7;">
+        <li>Navigate to <strong>Organizations</strong> from the admin navigation.</li>
+        <li>Fill in the <strong>Name</strong> (display name), <strong>Slug</strong> (URL-safe, auto-generated from the name), <strong>Timezone</strong>, and optional <strong>Domain</strong>.</li>
+        <li>Click <strong>Create</strong>.</li>
+        <li>The new organization appears in the list with zero users. Use the <strong>Users</strong> button to add the first admin user for that organization.</li>
+      </ol>
+
+      <h3>Switching Organizations</h3>
+      <p>Click the <strong>Switch</strong> button next to any organization to change your active context. All pages and data will reflect the selected organization. Your current organization is shown in the navigation bar.</p>
+
+      <h3>Managing Users Per Organization</h3>
+      <p>Click the <strong>Users</strong> button to view and manage the user accounts for that organization. Each organization has its own independent set of users — an admin in one organization has no access to another organization's data.</p>
+
+      <h3>Data Isolation</h3>
+      <p>Every piece of data in {{ brand_name }} is scoped to an organization. This includes:</p>
+      <ul style="margin:6px 0 12px 20px;font-size:.88rem;line-height:1.7;">
+        <li>Employees, schedules, PTO records, and attendance data</li>
+        <li>Forecasts, capacity plans, and historical actuals</li>
+        <li>Settings (activities, contracts, LOBs, day models, skills, shift templates)</li>
+        <li>WFM tickets, support tickets, documents, and announcements</li>
+        <li>API connections and data source configurations</li>
+        <li>Audit log entries</li>
+      </ul>
+      <p>Switching organizations changes the entire view — you see only that organization's data, as if it were a separate installation.</p>
+
+      <h3>Deleting an Organization</h3>
+      <p>Click the <strong>Delete</strong> button to permanently remove an organization and all its data. This action cannot be undone. The default organization (slug "default") cannot be deleted.</p>
     </div>
   </div>
 
