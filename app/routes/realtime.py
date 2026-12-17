@@ -399,13 +399,23 @@ def _get_live_agents_from_sheet():
         # Check if agent ever had a productive (logged-in) status today
         from app.realtime.actuals import _get_status_sets
         _productive_set, _, _ = _get_status_sets()
+        def _strip_system_suffix(s):
+            """Remove trailing ' V1' or ' V2' so status matches the productive set."""
+            for sfx in (" V1", " V2"):
+                if s.endswith(sfx):
+                    return s[:-len(sfx)]
+            return s
         had_productive = any(
-            e["status"].strip().lower() in _productive_set
+            _strip_system_suffix(e["status"]).strip().lower() in _productive_set
             for e in events
         )
 
-        # Build per-system latest status (V1, V2, or unmarked)
-        by_system = {}  # system_tag → {status, dt, since}
+        # Build per-system latest status (V1, V2, or unmarked).
+        # Only include a system if the agent had a productive status on
+        # it today (Ready, On-call, etc.) — otherwise stale or ooq-only
+        # rows create phantom badges for systems the agent never used.
+        by_system = {}  # system_tag → {status, dt}
+        productive_systems = set()  # tags that had a real login
         for e in events:
             s = e["status"]
             if s.endswith(" V1"):
@@ -416,10 +426,17 @@ def _get_live_agents_from_sheet():
                 tag = ""
             # Always keep the latest per system
             by_system[tag] = {"status": s, "dt": e["dt"]}
+            # Check if this event is a productive status on this system
+            # Strip the V1/V2 suffix before checking the productive set
+            base_status = s.rsplit(" V", 1)[0] if tag else s
+            if base_status.strip().lower() in _productive_set:
+                productive_systems.add(tag)
 
-        # Build statuses list: one per system the agent is on
+        # Build statuses list: only systems the agent actually logged into
         statuses = []
         for tag in sorted(by_system.keys()):
+            if tag and tag not in productive_systems:
+                continue  # skip systems with only ooq/offline events
             info = by_system[tag]
             m = round((now_est - info["dt"]).total_seconds() / 60, 1)
             statuses.append({
