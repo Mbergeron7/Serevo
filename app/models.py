@@ -200,33 +200,40 @@ def org_get(model, record_id, *, allow_none=False):
             abort(404)
         return record
 
-    # Via employee FK
+    # Via employee FK — _org_emp_ids() returns a subquery, so use
+    # a scalar DB check rather than Python ``in`` on the subquery object.
     if hasattr(record, 'employee_id') and record.employee_id is not None:
-        emp_ids = _org_emp_ids()
-        if emp_ids is not None and record.employee_id not in emp_ids:
-            if allow_none:
-                return None
-            abort(404)
+        emp_subq = _org_emp_ids()
+        if emp_subq is not None:
+            match = db.session.query(emp_subq.filter(Employee.id == record.employee_id).exists()).scalar()
+            if not match:
+                if allow_none:
+                    return None
+                abort(404)
         return record
 
     # Via planning_unit_id FK
     if hasattr(record, 'planning_unit_id') and record.planning_unit_id is not None:
-        pu_ids = _org_pu_ids()
-        if pu_ids is not None and record.planning_unit_id not in pu_ids:
-            if allow_none:
-                return None
-            abort(404)
+        pu_subq = _org_pu_ids()
+        if pu_subq is not None:
+            match = db.session.query(pu_subq.filter(PlanningUnit.id == record.planning_unit_id).exists()).scalar()
+            if not match:
+                if allow_none:
+                    return None
+                abort(404)
         return record
 
     # Via submitted_by / user_id FK
     for col_name in ('submitted_by', 'user_id'):
         uid = getattr(record, col_name, None)
         if uid is not None:
-            user_ids = _org_user_ids()
-            if user_ids is not None and uid not in user_ids:
-                if allow_none:
-                    return None
-                abort(404)
+            user_subq = _org_user_ids()
+            if user_subq is not None:
+                match = db.session.query(user_subq.filter(User.id == uid).exists()).scalar()
+                if not match:
+                    if allow_none:
+                        return None
+                    abort(404)
             return record
 
     return record  # model has no org-linkable FK — pass through

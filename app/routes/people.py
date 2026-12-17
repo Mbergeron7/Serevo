@@ -1136,7 +1136,11 @@ def loa_list():
     emp_id = data.get("employee_id")
     if not emp_id:
         return jsonify({"success": False, "error": "Missing employee_id"})
-    records = LeaveOfAbsence.query.filter_by(employee_id=int(emp_id)).order_by(
+    # Verify the employee belongs to this org before returning their LOA records
+    emp = org_get(Employee, int(emp_id), allow_none=True)
+    if not emp:
+        return jsonify({"success": False, "error": "Employee not found"})
+    records = LeaveOfAbsence.query.filter_by(employee_id=emp.id).order_by(
         LeaveOfAbsence.start_date.desc()).all()
     return jsonify({"success": True, "items": [r.to_dict() for r in records]})
 
