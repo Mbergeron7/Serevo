@@ -155,6 +155,13 @@
   <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:12px 20px;border-bottom:1px solid var(--border);">
     <input type="text" id="filterName" placeholder="Search by name…" oninput="filterAccom()"
            style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:.85rem;background:var(--bg);color:var(--text);min-width:0;flex:1;">
+    <select id="filterStatus" onchange="filterAccom()"
+            style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:.85rem;background:var(--bg);color:var(--text);">
+      <option value="">All Statuses</option>
+      <option value="active">Active</option>
+      <option value="expired">Expired</option>
+      <option value="upcoming">Upcoming</option>
+    </select>
     <div class="ms-picker" id="filterLOB" data-placeholder="All LOBs">
       <div class="ms-picker-btn" onclick="MSPicker.toggle('filterLOB')"><span class="ms-label">All LOBs</span></div>
       <div class="ms-dropdown">
@@ -183,7 +190,7 @@
       </thead>
       <tbody>
         {% for a in accommodations %}
-        <tr data-name="{{ a.Employee|default('')|lower }}" data-lob="{{ a.LOB|default('')|lower }}">
+        <tr data-name="{{ a.Employee|default('')|lower }}" data-lob="{{ a.LOB|default('')|lower }}" data-start="{{ a['Start Date']|default('') }}" data-end="{{ a['End Date']|default('') }}">
           <td style="font-weight:600">{{ a.Employee }}</td>
           <td>{{ a.Group }}{% if a.LOB %} / {{ a.LOB }}{% endif %}</td>
           <td>
@@ -417,14 +424,25 @@ overlay.addEventListener('click', e => { if (e.target === overlay) closeModal();
   MSPicker.bind('filterLOB');
 })();
 
+function getAccomStatus(row) {
+  const today = new Date().toISOString().slice(0, 10);
+  const start = row.dataset.start || '';
+  const end = row.dataset.end || '';
+  if (end && end < today) return 'expired';
+  if (start && start > today) return 'upcoming';
+  return 'active';
+}
+
 function filterAccom() {
   const q = (document.getElementById('filterName').value || '').toLowerCase();
+  const st = (document.getElementById('filterStatus').value || '').toLowerCase();
   const lobSel = MSPicker.selected('filterLOB').map(v => v.toLowerCase());
   const lobAll = lobSel.length === document.querySelectorAll('#filterLOB .ms-items input').length;
   document.querySelectorAll('#accomTable tbody tr').forEach(row => {
     const nameOk = !q || (row.dataset.name || '').includes(q);
     const lobOk = lobAll || lobSel.includes((row.dataset.lob || ''));
-    row.style.display = (nameOk && lobOk) ? '' : 'none';
+    const statusOk = !st || getAccomStatus(row) === st;
+    row.style.display = (nameOk && lobOk && statusOk) ? '' : 'none';
   });
 }
 

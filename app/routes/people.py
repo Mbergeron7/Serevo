@@ -326,7 +326,10 @@ def loa():
         all_loa = org_scope_by_employee(LeaveOfAbsence.query, LeaveOfAbsence).order_by(LeaveOfAbsence.start_date.desc()).all()
         for rec in all_loa:
             d = rec.to_dict()
-            d["employee_name"] = rec.employee.full_name if rec.employee else "Unknown"
+            emp = rec.employee
+            d["employee_name"] = emp.full_name if emp else "Unknown"
+            pu = emp.planning_unit if emp else None
+            d["lob"] = pu.name if pu else ""
             loa_records.append(d)
     except Exception:
         db.session.rollback()

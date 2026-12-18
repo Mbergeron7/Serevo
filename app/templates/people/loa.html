@@ -134,12 +134,17 @@
       <option value="extended">Extended</option>
       <option value="cancelled">Cancelled</option>
     </select>
+    <select id="filterLoaLob" onchange="filterLoa()"
+            style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:.85rem;background:var(--bg);color:var(--text);">
+      <option value="">All LOBs</option>
+    </select>
   </div>
   <div class="accom-table-wrap">
     <table class="accom-table" id="loaTable">
       <thead>
         <tr>
           <th>Employee</th>
+          <th>LOB</th>
           <th>Type</th>
           <th>Start Date</th>
           <th>Expected Return</th>
@@ -151,8 +156,9 @@
       </thead>
       <tbody>
         {% for loa in loa_records %}
-        <tr data-loa-id="{{ loa.id }}" data-name="{{ loa.employee_name|lower }}" data-status="{{ loa.status|lower }}">
+        <tr data-loa-id="{{ loa.id }}" data-name="{{ loa.employee_name|lower }}" data-status="{{ loa.status|lower }}" data-lob="{{ loa.lob|default('')|lower }}">
           <td style="font-weight:600">{{ loa.employee_name }}</td>
+          <td>{{ loa.lob|default('') }}</td>
           <td>{{ loa.leave_type }}</td>
           <td>{{ loa.start_date }}</td>
           <td>{{ loa.expected_return_date or '—' }}</td>
@@ -325,11 +331,31 @@ loaOverlay.addEventListener('click', e => { if (e.target === loaOverlay) closeLo
 function filterLoa() {
   const q = (document.getElementById('filterLoaName').value || '').toLowerCase();
   const st = (document.getElementById('filterLoaStatus').value || '').toLowerCase();
+  const lb = (document.getElementById('filterLoaLob').value || '').toLowerCase();
   document.querySelectorAll('#loaTable tbody tr').forEach(row => {
     const nameOk = !q || (row.dataset.name || '').includes(q);
     const statusOk = !st || (row.dataset.status || '') === st;
-    row.style.display = (nameOk && statusOk) ? '' : 'none';
+    const lobOk = !lb || (row.dataset.lob || '') === lb;
+    row.style.display = (nameOk && statusOk && lobOk) ? '' : 'none';
   });
 }
+
+// Populate LOB filter dropdown
+(function() {
+  const lobs = new Set();
+  document.querySelectorAll('#loaTable tbody tr').forEach(row => {
+    const l = row.dataset.lob;
+    if (l) lobs.add(l);
+  });
+  const sel = document.getElementById('filterLoaLob');
+  if (sel) {
+    [...lobs].sort().forEach(l => {
+      const opt = document.createElement('option');
+      opt.value = l;
+      opt.textContent = l;
+      sel.appendChild(opt);
+    });
+  }
+})();
 </script>
 {% endblock %}
