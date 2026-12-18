@@ -624,6 +624,9 @@
     <button class="btn-secondary" onclick="checkAlerts()">
       Check Alerts
     </button>
+    <button class="btn-action" id="btnApplyReforecast" onclick="applyReforecast()" style="display:none;background:#059669;">
+      ✓ Apply to Requirements
+    </button>
   </div>
 
   <!-- Alerts panel -->
@@ -2020,7 +2023,8 @@ async function runReforecast() {
 
     lastRefcResult = data;
     renderReforecastResult(data);
-    showStatus(`Reforecast complete for ${lob} using ${strategy} strategy.`, 'success');
+    document.getElementById('btnApplyReforecast').style.display = '';
+    showStatus(`Reforecast complete for ${lob} using ${strategy} strategy. Click "Apply to Requirements" to update staffing.`, 'success');
   } catch (e) {
     showStatus('Error running reforecast: ' + e.message, 'error');
   }
@@ -2059,6 +2063,43 @@ async function runAllReforecasts() {
   } catch (e) {
     showStatus('Error: ' + e.message, 'error');
   }
+}
+
+async function applyReforecast() {
+  if (!lastRefcResult || !lastRefcResult.success) {
+    showStatus('No reforecast to apply. Run a reforecast first.', 'error');
+    return;
+  }
+  if (!confirm(`Apply this reforecast to staffing requirements for ${lastRefcResult.lob}?\n\nThis will update the requirement intervals for the rest of today with the adjusted values.`)) return;
+
+  const btn = document.getElementById('btnApplyReforecast');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Applying…';
+  showStatus('Applying reforecast to requirements…', 'info');
+
+  try {
+    const resp = await fetch('/forecasting/reforecast/apply', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json',
+                'X-CSRFToken': document.querySelector('meta[name=csrf-token]')?.content || ''},
+      body: JSON.stringify({
+        lob: lastRefcResult.lob,
+        date: lastRefcResult.date,
+        intervals: lastRefcResult.intervals,
+      })
+    });
+    const data = await resp.json();
+    if (data.success) {
+      showStatus(`Applied! ${data.updated} requirement intervals updated for ${lastRefcResult.lob}.`, 'success');
+      btn.style.display = 'none';
+    } else {
+      showStatus(data.error || 'Apply failed.', 'error');
+    }
+  } catch (e) {
+    showStatus('Error applying reforecast: ' + e.message, 'error');
+  }
+  btn.disabled = false;
+  btn.textContent = '✓ Apply to Requirements';
 }
 
 async function checkAlerts() {

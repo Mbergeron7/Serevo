@@ -1125,6 +1125,85 @@ def reforecast_alerts():
         return jsonify({"success": False, "error": str(e)})
 
 
+@forecasting_bp.route("/reforecast/apply", methods=["POST"])
+@supervisor_required
+def apply_reforecast():
+    """
+    Apply a mid-day reforecast to staffing requirement intervals.
+
+    POST JSON:
+      lob: string (required)
+      date: "YYYY-MM-DD" (required)
+      intervals: list of {time, reforecast_offered, reforecast_aht,
+                          reforecast_agents, is_actual}
+
+    Updates RequirementInterval.agents_required for future intervals
+    on the given date/LOB.
+    """
+    from app.models import db, RequirementInterval, PlanningUnit
+    from app.forecasting.engine import _resolve_pu_by_name
+
+    try:
+        payload = request.get_json(silent=True) or {}
+        lob = payload.get("lob", "").strip()
+        date_str = payload.get("date", "")
+        intervals = payload.get("intervals", [])
+
+        if not lob or not date_str or not intervals:
+            return jsonify({"success": False, "error": "Missing lob, date, or intervals"})
+
+        target_date = datetime.date.fromisoformat(date_str)
+        unit = _resolve_pu_by_name(lob)
+        if not unit:
+            return jsonify({"success": False, "error": f"LOB '{lob}' not found"})
+
+        updated = 0
+        for iv in intervals:
+            if iv.get("is_actual"):
+                continue  # Don't overwrite actuals
+
+            slot = iv.get("time", "")
+            agents = iv.get("reforecast_agents", 0)
+            if not slot:
+                continue
+
+            # Build the timestamp for this interval
+            ts = datetime.datetime.combine(
+                target_date,
+                datetime.time(int(slot[:2]), int(slot[3:5]))
+            )
+
+            # Find existing requirement interval
+            req = RequirementInterval.query.filter_by(
+                planning_unit_id=unit.id,
+                timestamp=ts,
+            ).first()
+
+            if req:
+                req.agents_required = round(agents, 2)
+                req.source = "reforecast"
+                updated += 1
+            else:
+                # Create if doesn't exist
+                db.session.add(RequirementInterval(
+                    planning_unit_id=unit.id,
+                    timestamp=ts,
+                    agents_required=round(agents, 2),
+                    source="reforecast",
+                ))
+                updated += 1
+
+        db.session.commit()
+        log.info("Applied reforecast for %s on %s: %d intervals updated", lob, date_str, updated)
+
+        return jsonify({"success": True, "updated": updated})
+
+    except Exception as e:
+        db.session.rollback()
+        log.exception("Apply reforecast error")
+        return jsonify({"success": False, "error": str(e)})
+
+
 # ══════════════════════════════════════════════════════════════
 # Forecast Scenarios — save, list, delete, push-to-requirements
 # ══════════════════════════════════════════════════════════════
