@@ -854,6 +854,7 @@ def planning_calendars_delete():
 @settings_bp.route("/planning-calendars/<int:cal_id>/entries")
 @admin_required
 def calendar_entries_list(cal_id):
+    from app.models import PlanningCalendar
     org_get(PlanningCalendar, cal_id)  # verify ownership
     from app.models import CalendarEntry
     entries = CalendarEntry.query.filter_by(calendar_id=cal_id)\

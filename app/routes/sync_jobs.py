@@ -436,7 +436,9 @@ def run_due_sync_jobs(app=None):
             try:
                 result = run_sync_job(job)
 
-                log_entry = org_get(SyncLog, log_id)
+                # Background scheduler: no request or org context, and log_id was
+                # created just above, so look it up directly (not via org_get).
+                log_entry = SyncLog.query.get(log_id)
                 if log_entry:
                     if result.get("status") == "success":
                         log_entry.status = "success"
@@ -457,12 +459,12 @@ def run_due_sync_jobs(app=None):
             except Exception as e:
                 log.exception(f"Scheduler: sync job {job.id} '{job.name}' failed")
                 try:
-                    log_entry = org_get(SyncLog, log_id)
+                    log_entry = SyncLog.query.get(log_id)
                     if log_entry:
                         log_entry.status = "error"
                         log_entry.finished_at = datetime.utcnow()
                         log_entry.error_message = str(e)[:2000]
-                    job_reload = org_get(SyncJob, job.id)
+                    job_reload = SyncJob.query.get(job.id)
                     if job_reload:
                         job_reload.last_status = "error"
                         job_reload.last_error = str(e)[:500]
