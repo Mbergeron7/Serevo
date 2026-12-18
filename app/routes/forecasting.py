@@ -1129,7 +1129,7 @@ def reforecast_alerts():
 @supervisor_required
 def apply_reforecast():
     """
-    Apply a mid-day reforecast to staffing requirement intervals.
+    Apply a mid-day reforecast to forecast and staffing requirement intervals.
 
     POST JSON:
       lob: string (required)
@@ -1137,10 +1137,10 @@ def apply_reforecast():
       intervals: list of {time, reforecast_offered, reforecast_aht,
                           reforecast_agents, is_actual}
 
-    Updates RequirementInterval.agents_required for future intervals
-    on the given date/LOB.
+    Updates both ForecastInterval (volume/AHT) and
+    RequirementInterval (agents_required) for future intervals.
     """
-    from app.models import db, RequirementInterval, PlanningUnit
+    from app.models import db, RequirementInterval, ForecastInterval, PlanningUnit
     from app.forecasting.engine import _resolve_pu_by_name
 
     try:
@@ -1164,6 +1164,8 @@ def apply_reforecast():
 
             slot = iv.get("time", "")
             agents = iv.get("reforecast_agents", 0)
+            offered = iv.get("reforecast_offered", 0)
+            aht = iv.get("reforecast_aht", 0)
             if not slot:
                 continue
 
@@ -1173,7 +1175,17 @@ def apply_reforecast():
                 datetime.time(int(slot[:2]), int(slot[3:5]))
             )
 
-            # Find existing requirement interval
+            # Update forecast interval (call volume + AHT)
+            fc = ForecastInterval.query.filter_by(
+                planning_unit_id=unit.id,
+                timestamp=ts,
+            ).first()
+            if fc:
+                fc.offered = round(offered, 2)
+                fc.aht = round(aht, 2)
+                fc.source = "reforecast"
+
+            # Update requirement interval (staffing)
             req = RequirementInterval.query.filter_by(
                 planning_unit_id=unit.id,
                 timestamp=ts,
@@ -1184,7 +1196,6 @@ def apply_reforecast():
                 req.source = "reforecast"
                 updated += 1
             else:
-                # Create if doesn't exist
                 db.session.add(RequirementInterval(
                     planning_unit_id=unit.id,
                     timestamp=ts,
