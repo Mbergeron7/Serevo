@@ -1088,7 +1088,7 @@ def upload_preview():
     schema_id = request.form.get("schema_id")
     saved_field_map = None  # {serevo_field: file_header} for the frontend
     if schema_id:
-        from app.models import SchemaMapping
+        from app.models import SchemaMapping, org_get
         sm = org_get(SchemaMapping, int(schema_id))
         if sm and sm.upload_type == upload_type:
             saved_map = sm.get_mapping()
@@ -1390,7 +1390,7 @@ class _RemappedStream:
 
 def _apply_schema_mapping(rows, schema_id):
     """Apply a saved schema mapping to rows."""
-    from app.models import SchemaMapping
+    from app.models import SchemaMapping, org_get
     sm = org_get(SchemaMapping, schema_id)
     if not sm:
         return rows
@@ -1463,7 +1463,7 @@ def update_schema(schema_id):
     dg = _demo_guard()
     if dg:
         return dg
-    from app.models import db, SchemaMapping
+    from app.models import db, SchemaMapping, org_get
     sm = org_get(SchemaMapping, schema_id)
     if not sm:
         return jsonify({"success": False, "error": "Schema not found"}), 404
@@ -1483,7 +1483,7 @@ def delete_schema(schema_id):
     dg = _demo_guard()
     if dg:
         return dg
-    from app.models import db, SchemaMapping
+    from app.models import db, SchemaMapping, org_get
     sm = org_get(SchemaMapping, schema_id)
     if not sm:
         return jsonify({"success": False, "error": "Schema not found"}), 404
