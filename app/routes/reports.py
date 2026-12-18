@@ -48,11 +48,12 @@ def _parse_filters(payload):
     lob = payload.get("lob", "").strip()
     team_lead = payload.get("team_lead", "").strip()
     employee_id = payload.get("employee_id")  # DB int id
+    employee_name = payload.get("employee", "").strip()  # name search string
 
-    return start_d, end_d, lob, team_lead, employee_id
+    return start_d, end_d, lob, team_lead, employee_id, employee_name
 
 
-def _filter_employees(start_d, end_d, lob, team_lead, employee_id):
+def _filter_employees(start_d, end_d, lob, team_lead, employee_id, employee_name=""):
     """Return filtered Employee query.
 
     Uses both Employee.planning_unit_id (denormalized cache) and the
@@ -62,6 +63,11 @@ def _filter_employees(start_d, end_d, lob, team_lead, employee_id):
     q = org_scope_emp().filter_by(status="Active")
     if employee_id:
         q = q.filter(Employee.id == int(employee_id))
+    if employee_name:
+        name_q = f"%{employee_name.lower()}%"
+        q = q.filter(db.func.lower(
+            db.func.concat(Employee.first_name, ' ', Employee.last_name)
+        ).like(name_q))
     if lob:
         # Support comma-separated LOB names
         lob_names = [l.strip() for l in lob.split(",") if l.strip()]
@@ -125,10 +131,10 @@ def summary():
 
     try:
         payload = request.get_json(silent=True) or {}
-        start_d, end_d, lob, team_lead, employee_id = _parse_filters(payload)
+        start_d, end_d, lob, team_lead, employee_id, employee_name = _parse_filters(payload)
 
         # Filter employees by LOB/team lead
-        emps = _filter_employees(start_d, end_d, lob, team_lead, employee_id).all()
+        emps = _filter_employees(start_d, end_d, lob, team_lead, employee_id, employee_name).all()
         emp_ids = {e.id for e in emps}
 
         # -- Headcount --
@@ -301,9 +307,9 @@ def attendance_report():
         return jsonify(success=True, rows=get_demo_reports_attendance(days), period_days=days)
 
     payload = request.get_json(silent=True) or {}
-    start_d, end_d, lob, team_lead, employee_id_f = _parse_filters(payload)
+    start_d, end_d, lob, team_lead, employee_id_f, employee_name = _parse_filters(payload)
 
-    employees = _filter_employees(start_d, end_d, lob, team_lead, employee_id_f).all()
+    employees = _filter_employees(start_d, end_d, lob, team_lead, employee_id_f, employee_name).all()
 
     rows = []
     for emp in employees:
@@ -354,10 +360,10 @@ def attendance_csv():
         return jsonify(success=True, message="Demo mode")
 
     payload = request.get_json(silent=True) or {}
-    start_d, end_d, lob, team_lead, employee_id = _parse_filters(payload)
+    start_d, end_d, lob, team_lead, employee_id, employee_name = _parse_filters(payload)
     cutoff = start_d
 
-    employees = _filter_employees(start_d, end_d, lob, team_lead, employee_id).all()
+    employees = _filter_employees(start_d, end_d, lob, team_lead, employee_id, employee_name).all()
 
     buf = io.StringIO()
     writer = csv.writer(buf)
@@ -401,11 +407,11 @@ def summary_csv():
         return jsonify(success=True, message="Demo mode")
 
     payload = request.get_json(silent=True) or {}
-    start_d, end_d, lob, team_lead, employee_id = _parse_filters(payload)
+    start_d, end_d, lob, team_lead, employee_id, employee_name = _parse_filters(payload)
     days = (end_d - start_d).days or 30
     cutoff = start_d
 
-    emps = _filter_employees(start_d, end_d, lob, team_lead, employee_id).all()
+    emps = _filter_employees(start_d, end_d, lob, team_lead, employee_id, employee_name).all()
     emp_ids = [e.id for e in emps]
     total_employees = len(emps)
     total_hours = db.session.query(
@@ -504,9 +510,9 @@ def attendance_coded():
 
     try:
         payload = request.get_json(silent=True) or {}
-        start_d, end_d, lob, team_lead, employee_id = _parse_filters(payload)
+        start_d, end_d, lob, team_lead, employee_id, employee_name = _parse_filters(payload)
 
-        emps = _filter_employees(start_d, end_d, lob, team_lead, employee_id).all()
+        emps = _filter_employees(start_d, end_d, lob, team_lead, employee_id, employee_name).all()
         emp_ids = {e.id for e in emps}
         emp_map = {e.id: e for e in emps}
 
@@ -596,8 +602,8 @@ def attendance_coded_csv():
         return jsonify(success=True, message="Demo mode")
 
     payload = request.get_json(silent=True) or {}
-    start_d, end_d, lob, team_lead, employee_id = _parse_filters(payload)
-    emps = _filter_employees(start_d, end_d, lob, team_lead, employee_id).all()
+    start_d, end_d, lob, team_lead, employee_id, employee_name = _parse_filters(payload)
+    emps = _filter_employees(start_d, end_d, lob, team_lead, employee_id, employee_name).all()
     emp_ids = {e.id for e in emps}
     emp_map = {e.id: e for e in emps}
 
@@ -643,7 +649,7 @@ def forecast_accuracy():
 
     try:
         payload = request.get_json(silent=True) or {}
-        start_d, end_d, lob, team_lead, employee_id = _parse_filters(payload)
+        start_d, end_d, lob, team_lead, employee_id, employee_name = _parse_filters(payload)
 
         start_dt = datetime.combine(start_d, datetime.min.time())
         end_dt = datetime.combine(end_d + timedelta(days=1), datetime.min.time())
@@ -776,7 +782,7 @@ def forecast_accuracy_csv():
         return jsonify(success=True, message="Demo mode")
 
     payload = request.get_json(silent=True) or {}
-    start_d, end_d, lob, team_lead, employee_id = _parse_filters(payload)
+    start_d, end_d, lob, team_lead, employee_id, employee_name = _parse_filters(payload)
     start_dt = datetime.combine(start_d, datetime.min.time())
     end_dt = datetime.combine(end_d + timedelta(days=1), datetime.min.time())
 
@@ -835,7 +841,7 @@ def coverage_report():
 
     try:
         payload = request.get_json(silent=True) or {}
-        start_d, end_d, lob, team_lead, employee_id = _parse_filters(payload)
+        start_d, end_d, lob, team_lead, employee_id, employee_name = _parse_filters(payload)
 
         start_dt = datetime.combine(start_d, datetime.min.time())
         end_dt = datetime.combine(end_d + timedelta(days=1), datetime.min.time())
@@ -1003,9 +1009,9 @@ def agent_performance():
 
     try:
         payload = request.get_json(silent=True) or {}
-        start_d, end_d, lob, team_lead, employee_id = _parse_filters(payload)
+        start_d, end_d, lob, team_lead, employee_id, employee_name = _parse_filters(payload)
 
-        emps = _filter_employees(start_d, end_d, lob, team_lead, employee_id).all()
+        emps = _filter_employees(start_d, end_d, lob, team_lead, employee_id, employee_name).all()
         emp_ids = {e.id for e in emps}
 
         # Attendance events per employee
@@ -1147,9 +1153,9 @@ def pto_leave():
 
     try:
         payload = request.get_json(silent=True) or {}
-        start_d, end_d, lob, team_lead, employee_id = _parse_filters(payload)
+        start_d, end_d, lob, team_lead, employee_id, employee_name = _parse_filters(payload)
 
-        emps = _filter_employees(start_d, end_d, lob, team_lead, employee_id).all()
+        emps = _filter_employees(start_d, end_d, lob, team_lead, employee_id, employee_name).all()
         emp_ids = {e.id for e in emps}
         emp_map = {e.id: e for e in emps}
 
