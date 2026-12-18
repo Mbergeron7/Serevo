@@ -15,7 +15,7 @@ from app.models import (db, DayModel, WeekTimePattern, WeekTimePatternDayModel,
                         WorkTimePatternModel, WorkTimePatternModelPattern,
                         EmployeeQuartile,
                         Employee, PlanningUnit, ShiftTemplate,
-                        Activity, org_scope_emp)
+                        Activity, org_scope_emp, org_get)
 
 log = logging.getLogger("serevo.scheduling_config")
 
@@ -66,7 +66,7 @@ def save_day_model():
         return err
     d = request.json or {}
     try:
-        item = DayModel.query.get(int(d["id"])) if d.get("id") else DayModel()
+        item = org_get(DayModel, int(d["id"])) if d.get("id") else DayModel()
         item.name = d["name"]
         item.abbreviation = d.get("abbreviation", "")
         item.start_time = d.get("start_time", "08:00")
@@ -96,7 +96,7 @@ def delete_day_model(item_id):
     if err:
         return err
     try:
-        item = DayModel.query.get(item_id)
+        item = org_get(DayModel, item_id)
         if item:
             db.session.delete(item)
             db.session.commit()
@@ -129,7 +129,7 @@ def save_week_time_pattern():
         return err
     d = request.json or {}
     try:
-        item = WeekTimePattern.query.get(int(d["id"])) if d.get("id") else WeekTimePattern()
+        item = org_get(WeekTimePattern, int(d["id"])) if d.get("id") else WeekTimePattern()
         item.name = d["name"]
         item.abbreviation = d.get("abbreviation", "")
         item.days_json = json.dumps(d.get("days", {}))
@@ -167,7 +167,7 @@ def delete_week_time_pattern(item_id):
     if err:
         return err
     try:
-        item = WeekTimePattern.query.get(item_id)
+        item = org_get(WeekTimePattern, item_id)
         if item:
             db.session.delete(item)
             db.session.commit()
@@ -199,7 +199,7 @@ def save_work_time_pattern_model():
         return err
     d = request.json or {}
     try:
-        item = WorkTimePatternModel.query.get(int(d["id"])) if d.get("id") else WorkTimePatternModel()
+        item = org_get(WorkTimePatternModel, int(d["id"])) if d.get("id") else WorkTimePatternModel()
         item.name = d["name"]
         item.abbreviation = d.get("abbreviation", "")
         item.model_type = d.get("model_type", "Fixed")
@@ -238,7 +238,7 @@ def delete_work_time_pattern_model(item_id):
     if err:
         return err
     try:
-        item = WorkTimePatternModel.query.get(item_id)
+        item = org_get(WorkTimePatternModel, item_id)
         if item:
             db.session.delete(item)
             db.session.commit()
@@ -276,7 +276,7 @@ def save_quartile():
         return err
     d = request.json or {}
     try:
-        item = EmployeeQuartile.query.get(int(d["id"])) if d.get("id") else None
+        item = org_get(EmployeeQuartile, int(d["id"])) if d.get("id") else None
         if not item:
             item = EmployeeQuartile()
             item.employee_id = int(d["employee_id"])
@@ -336,7 +336,7 @@ def delete_quartile(item_id):
     if err:
         return err
     try:
-        item = EmployeeQuartile.query.get(item_id)
+        item = org_get(EmployeeQuartile, item_id)
         if item:
             db.session.delete(item)
             db.session.commit()

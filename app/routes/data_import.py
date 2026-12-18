@@ -1089,7 +1089,7 @@ def upload_preview():
     saved_field_map = None  # {serevo_field: file_header} for the frontend
     if schema_id:
         from app.models import SchemaMapping
-        sm = SchemaMapping.query.get(int(schema_id))
+        sm = org_get(SchemaMapping, int(schema_id))
         if sm and sm.upload_type == upload_type:
             saved_map = sm.get_mapping()
             # Detect format
@@ -1391,7 +1391,7 @@ class _RemappedStream:
 def _apply_schema_mapping(rows, schema_id):
     """Apply a saved schema mapping to rows."""
     from app.models import SchemaMapping
-    sm = SchemaMapping.query.get(schema_id)
+    sm = org_get(SchemaMapping, schema_id)
     if not sm:
         return rows
     mapping = sm.get_mapping()
@@ -1464,7 +1464,7 @@ def update_schema(schema_id):
     if dg:
         return dg
     from app.models import db, SchemaMapping
-    sm = SchemaMapping.query.get(schema_id)
+    sm = org_get(SchemaMapping, schema_id)
     if not sm:
         return jsonify({"success": False, "error": "Schema not found"}), 404
     data = request.get_json() or {}
@@ -1484,7 +1484,7 @@ def delete_schema(schema_id):
     if dg:
         return dg
     from app.models import db, SchemaMapping
-    sm = SchemaMapping.query.get(schema_id)
+    sm = org_get(SchemaMapping, schema_id)
     if not sm:
         return jsonify({"success": False, "error": "Schema not found"}), 404
     db.session.delete(sm)

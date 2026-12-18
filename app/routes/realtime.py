@@ -2436,8 +2436,8 @@ def api_agent_detail():
         ).first()
 
         # Build segment code → display label map
-        from app.models import SegmentCode as _SC
-        _seg_labels = {sc.code: sc.label for sc in _SC.query.all()}
+        from app.models import SegmentCode as _SC, org_scope
+        _seg_labels = {sc.code: sc.label for sc in org_scope(_SC.query, _SC).all()}
 
         segments = []
         if sched and sched.segments:

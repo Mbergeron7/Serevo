@@ -110,7 +110,8 @@ def activities_save():
 
         seg_id = data.get("id")
         if seg_id:
-            item = SegmentCode.query.get(int(seg_id))
+            from app.models import org_get
+            item = org_get(SegmentCode, int(seg_id), allow_none=True)
             if not item:
                 return jsonify(success=False, error="Segment not found")
             # Cascade code rename to existing schedule segments
@@ -205,10 +206,10 @@ def activities_delete():
     dg = _demo_guard()
     if dg:
         return dg
-    from app.models import SegmentCode, db
+    from app.models import SegmentCode, db, org_get
     d = request.json or {}
     try:
-        item = SegmentCode.query.get(int(d["id"]))
+        item = org_get(SegmentCode, int(d["id"]), allow_none=True)
         if not item:
             return jsonify(success=False, error="Segment not found")
         if item.is_default:
@@ -256,12 +257,12 @@ def contracts():
 @settings_bp.route("/contracts/save", methods=["POST"])
 @admin_required
 def contracts_save():
-    from app.models import Contract, db
+    from app.models import Contract, db, org_get
     d = request.json or {}
     try:
         if not d.get("name"):
             return jsonify({"success": False, "error": "Name is required"})
-        item = Contract.query.get(int(d["id"])) if d.get("id") else Contract()
+        item = org_get(Contract, int(d["id"])) if d.get("id") else Contract()
         item.name = d["name"]
 
         # String fields
@@ -333,10 +334,10 @@ def contracts_save():
 @settings_bp.route("/contracts/delete", methods=["POST"])
 @admin_required
 def contracts_delete():
-    from app.models import Contract, db
+    from app.models import Contract, db, org_get
     d = request.json or {}
     try:
-        item = Contract.query.get(int(d["id"]))
+        item = org_get(Contract, int(d["id"]), allow_none=True)
         if item:
             from app.utils.audit import log_audit
             log_audit("contract_deleted", detail=item.name,

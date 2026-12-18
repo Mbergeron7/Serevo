@@ -235,13 +235,13 @@ def sync_jobs_run():
         with app.app_context():
             from app.models import db, SyncJob, SyncLog
             from app.connectors.sync_engine import run_sync_job
-            job = SyncJob.query.get(job_id)
+            job = org_get(SyncJob, job_id)
             if not job:
                 return
             try:
                 result = run_sync_job(job)
                 # Update the log entry we created
-                log_entry = SyncLog.query.get(log_id)
+                log_entry = org_get(SyncLog, log_id)
                 if log_entry and result.get("status") == "success":
                     log_entry.status = "success"
                     log_entry.finished_at = datetime.utcnow()
@@ -252,12 +252,12 @@ def sync_jobs_run():
                     db.session.commit()
             except Exception as e:
                 try:
-                    log_entry = SyncLog.query.get(log_id)
+                    log_entry = org_get(SyncLog, log_id)
                     if log_entry:
                         log_entry.status = "error"
                         log_entry.finished_at = datetime.utcnow()
                         log_entry.error_message = str(e)[:2000]
-                    job = SyncJob.query.get(job_id)
+                    job = org_get(SyncJob, job_id)
                     if job:
                         job.last_status = "error"
                         job.last_error = str(e)[:500]
@@ -436,7 +436,7 @@ def run_due_sync_jobs(app=None):
             try:
                 result = run_sync_job(job)
 
-                log_entry = SyncLog.query.get(log_id)
+                log_entry = org_get(SyncLog, log_id)
                 if log_entry:
                     if result.get("status") == "success":
                         log_entry.status = "success"
@@ -457,12 +457,12 @@ def run_due_sync_jobs(app=None):
             except Exception as e:
                 log.exception(f"Scheduler: sync job {job.id} '{job.name}' failed")
                 try:
-                    log_entry = SyncLog.query.get(log_id)
+                    log_entry = org_get(SyncLog, log_id)
                     if log_entry:
                         log_entry.status = "error"
                         log_entry.finished_at = datetime.utcnow()
                         log_entry.error_message = str(e)[:2000]
-                    job_reload = SyncJob.query.get(job.id)
+                    job_reload = org_get(SyncJob, job.id)
                     if job_reload:
                         job_reload.last_status = "error"
                         job_reload.last_error = str(e)[:500]

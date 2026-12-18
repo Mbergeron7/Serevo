@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 from flask import Blueprint, render_template, request, jsonify
 from app.auth import login_required, supervisor_required, get_current_user
 from sqlalchemy import func
-from app.models import db, Employee, TimeClock, Schedule, AttendanceEvent, AdherenceException, org_scope_emp, org_scope_pu, org_scope_schedule, org_scope_by_employee, org_scope
+from app.models import db, Employee, TimeClock, Schedule, AttendanceEvent, AdherenceException, org_scope_emp, org_scope_pu, org_scope_schedule, org_scope_by_employee, org_scope, org_get
 from app.constants import DEFAULT_TIMEZONE, to_local
 
 log = logging.getLogger("serevo.attendance")
@@ -431,7 +431,7 @@ _DEFAULT_CODES = [
 def seed_adherence_codes(app=None):
     """Ensure the default AdherenceException codes exist."""
     try:
-        existing = {c.code for c in AdherenceException.query.all()}
+        existing = {c.code for c in org_scope(AdherenceException.query, AdherenceException).all()}
         for code, label, color, excused, cat, is_default, order in _DEFAULT_CODES:
             if code not in existing:
                 db.session.add(AdherenceException(
@@ -516,7 +516,7 @@ def save_event():
     if not emp:
         return jsonify(error="Employee not found"), 404
 
-    code = AdherenceException.query.get(code_id)
+    code = org_get(AdherenceException, code_id, allow_none=True)
     if not code:
         return jsonify(error="Code not found"), 404
 

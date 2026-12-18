@@ -37,6 +37,7 @@ from app.models import (
     db,
     org_scope_emp,
     org_scope_pu,
+    org_get,
 )
 
 log = logging.getLogger("serevo.realtime_sync")
@@ -1639,7 +1640,7 @@ def resync_feed(feed_id):
     if auth_err:
         return auth_err
 
-    feed = DataFeed.query.get(feed_id)
+    feed = org_get(DataFeed, feed_id, allow_none=True)
     if not feed:
         return jsonify({"error": "Feed not found"}), 404
 

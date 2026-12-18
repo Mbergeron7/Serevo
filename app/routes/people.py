@@ -702,7 +702,7 @@ def profile_assign():
                 obj.valid_to = valid_to
                 # Keep legacy direct FK in sync if this assignment is currently active
                 if not valid_to and effective <= _today:
-                    emp = Employee.query.get(emp_id)
+                    emp = org_get(Employee, emp_id, allow_none=True)
                     if emp and emp.planning_unit_id != item_id:
                         emp.planning_unit_id = item_id
                         emp.manually_edited = True
@@ -728,7 +728,7 @@ def profile_assign():
                 db.session.add(obj)
                 # Keep legacy direct FK in sync if effective today or earlier
                 if effective <= _today:
-                    emp = Employee.query.get(emp_id)
+                    emp = org_get(Employee, emp_id, allow_none=True)
                     if emp:
                         emp.planning_unit_id = item_id
                         emp.manually_edited = True
@@ -1407,7 +1407,7 @@ def save_attendance_event():
         return jsonify(success=False, error="Invalid date format")
 
     # Check the exception code exists
-    exc = AdherenceException.query.get(exception_id)
+    exc = org_get(AdherenceException, exception_id, allow_none=True)
     if not exc:
         return jsonify(success=False, error="Invalid adherence code")
 

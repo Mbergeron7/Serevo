@@ -299,7 +299,8 @@ def update_ticket():
             if new_assignee != ticket.assigned_to:
                 old_name = ticket.assignee.display_name if ticket.assignee else None
                 ticket.assigned_to = new_assignee
-                new_name = User.query.get(new_assignee).display_name if new_assignee else None
+                _u = org_get(User, new_assignee, allow_none=True) if new_assignee else None
+                new_name = _u.display_name if _u else None
                 _log_history(ticket.id, user["id"], "assigned", "assigned_to", old_name, new_name)
         if "resolution" in data:
             ticket.resolution = data["resolution"]
@@ -354,7 +355,8 @@ def quick_assign():
     ticket = org_get(WfmTicket, ticket_id)
     old_name = ticket.assignee.display_name if ticket.assignee else None
     ticket.assigned_to = assignee_id
-    new_name = User.query.get(assignee_id).display_name if assignee_id else None
+    _u = org_get(User, assignee_id, allow_none=True) if assignee_id else None
+    new_name = _u.display_name if _u else None
     _log_history(ticket.id, user["id"], "assigned", "assigned_to", old_name, new_name)
     db.session.commit()
 
