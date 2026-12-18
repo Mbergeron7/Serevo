@@ -3291,3 +3291,65 @@ def import_loa_accommodations():
     db.session.commit()
 
     return jsonify(success=True, results=results)
+
+
+@data_import_bp.route("/api/import-loa-json", methods=["POST"])
+@admin_required
+def import_loa_json():
+    """Import LOA records from JSON. Expects {loa: [{employee_id, leave_type, start_date, ...}]}"""
+    from app.models import db, LeaveOfAbsence
+    data = request.get_json(silent=True) or {}
+    rows = data.get("loa", [])
+    created = skipped = 0
+    for r in rows:
+        emp_id = r.get("employee_id")
+        start = _parse_import_date(r.get("start_date"))
+        if not emp_id:
+            continue
+        if start:
+            existing = LeaveOfAbsence.query.filter_by(employee_id=emp_id, start_date=start).first()
+            if existing:
+                skipped += 1
+                continue
+        db.session.add(LeaveOfAbsence(
+            employee_id=emp_id, leave_type=r.get("leave_type", "Other"),
+            start_date=start,
+            expected_return_date=_parse_import_date(r.get("expected_return_date")),
+            actual_return_date=_parse_import_date(r.get("actual_return_date")),
+            status=r.get("status", "Active"),
+            notes=r.get("notes", ""),
+        ))
+        created += 1
+    db.session.commit()
+    return jsonify(success=True, created=created, skipped=skipped)
+
+
+@data_import_bp.route("/api/import-accommodations-json", methods=["POST"])
+@admin_required
+def import_accommodations_json():
+    """Import Accommodation records from JSON."""
+    from app.models import db, Accommodation
+    data = request.get_json(silent=True) or {}
+    rows = data.get("accommodations", [])
+    created = skipped = 0
+    for r in rows:
+        emp_id = r.get("employee_id")
+        if not emp_id:
+            continue
+        existing = Accommodation.query.filter_by(employee_id=emp_id).first()
+        if existing:
+            skipped += 1
+            continue
+        db.session.add(Accommodation(
+            employee_id=emp_id,
+            mon=r.get("mon", "fill"), tue=r.get("tue", "fill"), wed=r.get("wed", "fill"),
+            thu=r.get("thu", "fill"), fri=r.get("fri", "fill"),
+            sat=r.get("sat", "off"), sun=r.get("sun", "off"),
+            shift_start=r.get("shift_start", ""), shift_end=r.get("shift_end", ""),
+            start_date=_parse_import_date(r.get("start_date")),
+            end_date=_parse_import_date(r.get("end_date")),
+            notes=r.get("notes", ""),
+        ))
+        created += 1
+    db.session.commit()
+    return jsonify(success=True, created=created, skipped=skipped)
