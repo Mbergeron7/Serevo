@@ -3084,3 +3084,210 @@ def preview_sheet_sync():
         "new_employees": new_count,
         "existing_employees": update_count,
     })
+
+
+# ═══════════════════════════════════════════════════════════════
+# LOA + ACCOMMODATION BULK IMPORT
+# ═══════════════════════════════════════════════════════════════
+
+def _parse_import_date(s):
+    s = (s or "").strip()
+    if not s:
+        return None
+    for fmt in ("%Y-%m-%d", "%Y-%m-%d %H:%M:%S", "%m/%d/%Y"):
+        try:
+            return datetime.strptime(s, fmt).date()
+        except ValueError:
+            pass
+    return None
+
+
+def _fuzzy_match_employee(name, emp_by_name):
+    """Try exact match, then first+last partial match."""
+    name_lower = name.strip().lower()
+    emp = emp_by_name.get(name_lower)
+    if emp:
+        return emp
+    parts = name_lower.split()
+    if len(parts) >= 2:
+        first, last = parts[0], parts[-1]
+        for key, e in emp_by_name.items():
+            if first in key and last in key:
+                return e
+    return None
+
+
+@data_import_bp.route("/import-loa-accommodations", methods=["POST"])
+@admin_required
+def import_loa_accommodations():
+    """Bulk import LOA and Accommodation records from CSV/text upload.
+    Expects multipart form with a 'file' field containing the multi-sheet export."""
+    import re
+    from app.models import (db, Employee, LeaveOfAbsence, Accommodation,
+                            org_scope_emp)
+
+    user = get_current_user()
+    org_id = user.get("organization_id") if user else None
+
+    f = request.files.get("file")
+    if not f:
+        return jsonify(success=False, error="No file uploaded"), 400
+
+    content = f.read().decode("utf-8", errors="replace")
+
+    # Split into sheets by "## Sheet name:" markers
+    sheets = {}
+    current_name = None
+    current_lines = []
+    for line in content.split('\n'):
+        if line.startswith('## Sheet name: '):
+            if current_name:
+                sheets[current_name] = '\n'.join(current_lines)
+            current_name = line.replace('## Sheet name: ', '').strip()
+            current_lines = []
+        else:
+            current_lines.append(line)
+    if current_name:
+        sheets[current_name] = '\n'.join(current_lines)
+
+    # Also support plain CSV (no sheet markers) — treat as single sheet
+    if not sheets:
+        sheets["data"] = content
+
+    # Build employee name lookup (scoped to org)
+    employees = org_scope_emp().all()
+    emp_by_name = {}
+    for emp in employees:
+        full = f"{emp.first_name} {emp.last_name}".strip().lower()
+        emp_by_name[full] = emp
+
+    results = {"loa": {"created": 0, "skipped": 0, "not_found": []},
+               "accommodations": {"created": 0, "skipped": 0, "not_found": []}}
+
+    # ── Import LOA ──
+    loa_text = sheets.get("LOA", "")
+    if loa_text.strip():
+        reader = csv.DictReader(io.StringIO(loa_text))
+        for row in reader:
+            archived = (row.get('archived', '') or '').strip().lower()
+            if archived == 'yes':
+                continue
+            name = (row.get('name', '') or '').strip()
+            if not name:
+                continue
+
+            emp = _fuzzy_match_employee(name, emp_by_name)
+            if not emp:
+                if name not in results["loa"]["not_found"]:
+                    results["loa"]["not_found"].append(name)
+                continue
+
+            start = _parse_import_date(row.get('start_date', ''))
+            if start:
+                existing = LeaveOfAbsence.query.filter_by(
+                    employee_id=emp.id, start_date=start).first()
+                if existing:
+                    results["loa"]["skipped"] += 1
+                    continue
+
+            reason = (row.get('loa_reason', '') or '').strip()
+            leave_map = {'maternity': 'Maternity', 'paternity': 'Paternity',
+                         'personal': 'Personal', 'medical': 'Medical',
+                         'other': 'Other', '': 'Other'}
+            leave_type = leave_map.get(reason.lower(), reason or 'Other')
+
+            status_raw = (row.get('status', '') or '').strip().lower()
+            returned = (row.get('returned', '') or '').strip().lower()
+            if status_raw == 'active' and returned != 'yes':
+                loa_status = 'Active'
+            elif returned == 'yes':
+                loa_status = 'Returned'
+            elif status_raw == 'inactive':
+                loa_status = 'Cancelled'
+            else:
+                loa_status = 'Active'
+
+            db.session.add(LeaveOfAbsence(
+                employee_id=emp.id, leave_type=leave_type,
+                start_date=start,
+                expected_return_date=_parse_import_date(row.get('return_date', '')),
+                actual_return_date=_parse_import_date(row.get('return_date', '')) if returned == 'yes' else None,
+                status=loa_status,
+                notes=(row.get('notes', '') or '').strip(),
+            ))
+            results["loa"]["created"] += 1
+
+    # ── Import Accommodations ──
+    acc_text = sheets.get("ACCOMMODATIONS", "")
+    if acc_text.strip():
+        reader = csv.DictReader(io.StringIO(acc_text))
+        for row in reader:
+            status = (row.get('status', '') or '').strip()
+            archived = (row.get('archived', '') or '').strip().lower()
+            if archived == 'yes':
+                continue
+            if status.lower() != 'active':
+                continue
+
+            name = (row.get('name', '') or '').strip()
+            if not name:
+                continue
+
+            emp = _fuzzy_match_employee(name, emp_by_name)
+            if not emp:
+                if name not in results["accommodations"]["not_found"]:
+                    results["accommodations"]["not_found"].append(name)
+                continue
+
+            existing = Accommodation.query.filter_by(employee_id=emp.id).first()
+            if existing:
+                results["accommodations"]["skipped"] += 1
+                continue
+
+            def _parse_day(val):
+                val = (val or "").strip()
+                if not val or val.lower() == 'off':
+                    return "off", "", ""
+                if val.lower() == 'open':
+                    return "fill", "", ""
+                m = re.match(r'(\d{1,2}:\d{2})\s*[-–to ]+\s*(\d{1,2}:\d{2})', val)
+                if m:
+                    return "fill", m.group(1), m.group(2)
+                return "fill", "", ""
+
+            days = {}
+            all_starts, all_ends = [], []
+            for day_name, col in [('mon','monday'), ('tue','tuesday'), ('wed','wednesday'),
+                                   ('thu','thursday'), ('fri','friday'), ('sat','saturday'),
+                                   ('sun','sunday')]:
+                code, s, e = _parse_day(row.get(col, ''))
+                days[day_name] = code
+                if s: all_starts.append(s)
+                if e: all_ends.append(e)
+
+            notes_parts = []
+            accom_type = (row.get('accommodation_type', '') or '').strip()
+            if accom_type:
+                notes_parts.append(f"Type: {accom_type}")
+            comments = (row.get('comments', '') or '').strip()
+            if comments:
+                notes_parts.append(comments)
+            contract = (row.get('injixo_contract', '') or '').strip()
+            if contract:
+                notes_parts.append(f"Contract: {contract}")
+
+            db.session.add(Accommodation(
+                employee_id=emp.id,
+                mon=days['mon'], tue=days['tue'], wed=days['wed'],
+                thu=days['thu'], fri=days['fri'], sat=days['sat'], sun=days['sun'],
+                shift_start=min(all_starts) if all_starts else "",
+                shift_end=max(all_ends) if all_ends else "",
+                start_date=_parse_import_date(row.get('start_date', '')),
+                end_date=_parse_import_date(row.get('end_date', '')),
+                notes="; ".join(notes_parts) if notes_parts else "",
+            ))
+            results["accommodations"]["created"] += 1
+
+    db.session.commit()
+
+    return jsonify(success=True, results=results)
