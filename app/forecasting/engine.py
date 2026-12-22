@@ -2470,14 +2470,6 @@ def generate_and_save_forecast(lob, method="weighted", historical_days=90,
     shrinkage_val = shrinkage if shrinkage is not None else (
         lob_setting.shrinkage_pct if lob_setting else None)
 
-    # Run Erlang C to compute requirements
-    requirements = compute_requirements_from_forecast(
-        forecast,
-        service_level_target=sl_target,
-        target_asa=asa_target,
-        shrinkage=shrinkage_val,
-    )
-
     # Delete existing future forecast + requirement intervals for this unit
     today = datetime.date.today()
     from sqlalchemy import func as sa_func
@@ -2493,43 +2485,63 @@ def generate_and_save_forecast(lob, method="weighted", historical_days=90,
         sa_func.date(RequirementInterval.timestamp) >= today,
         RequirementInterval.source == "generated",
     ).delete(synchronize_session=False)
-
-    # Bulk-save forecast intervals
-    fc_objects = []
-    for row in forecast:
-        try:
-            ts = datetime.datetime.strptime(f"{row['date']} {row['time']}",
-                                             "%Y-%m-%d %H:%M")
-        except (ValueError, KeyError):
-            continue
-        fc_objects.append(ForecastInterval(
-            planning_unit_id=unit.id,
-            timestamp=ts,
-            offered=row["offered"],
-            aht=row["aht"],
-            source="generated",
-        ))
-    db.session.bulk_save_objects(fc_objects)
-    fc_count = len(fc_objects)
-
-    # Bulk-save requirement intervals
-    req_objects = []
-    for row in requirements:
-        try:
-            ts = datetime.datetime.strptime(f"{row['date']} {row['time']}",
-                                             "%Y-%m-%d %H:%M")
-        except (ValueError, KeyError):
-            continue
-        req_objects.append(RequirementInterval(
-            planning_unit_id=unit.id,
-            timestamp=ts,
-            agents_required=row["agents_required"],
-            source="generated",
-        ))
-    db.session.bulk_save_objects(req_objects)
-    req_count = len(req_objects)
-
     db.session.commit()
+
+    # Process and save in monthly chunks to avoid timeouts
+    fc_count = 0
+    req_count = 0
+
+    # Group forecast rows by month
+    from itertools import groupby
+    forecast_sorted = sorted(forecast, key=lambda r: r["date"])
+    for month_key, month_rows in groupby(forecast_sorted, key=lambda r: r["date"][:7]):
+        month_list = list(month_rows)
+
+        # Run Erlang C for this month's intervals
+        month_requirements = compute_requirements_from_forecast(
+            month_list,
+            service_level_target=sl_target,
+            target_asa=asa_target,
+            shrinkage=shrinkage_val,
+        )
+
+        # Bulk-save forecast intervals for this month
+        fc_objects = []
+        for row in month_list:
+            try:
+                ts = datetime.datetime.strptime(f"{row['date']} {row['time']}",
+                                                 "%Y-%m-%d %H:%M")
+            except (ValueError, KeyError):
+                continue
+            fc_objects.append(ForecastInterval(
+                planning_unit_id=unit.id,
+                timestamp=ts,
+                offered=row["offered"],
+                aht=row["aht"],
+                source="generated",
+            ))
+
+        # Bulk-save requirement intervals for this month
+        req_objects = []
+        for row in month_requirements:
+            try:
+                ts = datetime.datetime.strptime(f"{row['date']} {row['time']}",
+                                                 "%Y-%m-%d %H:%M")
+            except (ValueError, KeyError):
+                continue
+            req_objects.append(RequirementInterval(
+                planning_unit_id=unit.id,
+                timestamp=ts,
+                agents_required=row["agents_required"],
+                source="generated",
+            ))
+
+        db.session.bulk_save_objects(fc_objects)
+        db.session.bulk_save_objects(req_objects)
+        db.session.commit()
+        fc_count += len(fc_objects)
+        req_count += len(req_objects)
+        log.info(f"Saved month {month_key} for '{lob}': {len(fc_objects)} fc + {len(req_objects)} req")
 
     return {
         "ok": True,
