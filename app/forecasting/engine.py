@@ -2486,40 +2486,40 @@ def generate_and_save_forecast(lob, method="weighted", historical_days=90,
         RequirementInterval.source == "generated",
     ).delete(synchronize_session=False)
 
-    # Save forecast intervals
-    fc_count = 0
+    # Bulk-save forecast intervals
+    fc_objects = []
     for row in forecast:
         try:
             ts = datetime.datetime.strptime(f"{row['date']} {row['time']}",
                                              "%Y-%m-%d %H:%M")
         except (ValueError, KeyError):
             continue
-        fi = ForecastInterval(
+        fc_objects.append(ForecastInterval(
             planning_unit_id=unit.id,
             timestamp=ts,
             offered=row["offered"],
             aht=row["aht"],
             source="generated",
-        )
-        db.session.add(fi)
-        fc_count += 1
+        ))
+    db.session.bulk_save_objects(fc_objects)
+    fc_count = len(fc_objects)
 
-    # Save requirement intervals
-    req_count = 0
+    # Bulk-save requirement intervals
+    req_objects = []
     for row in requirements:
         try:
             ts = datetime.datetime.strptime(f"{row['date']} {row['time']}",
                                              "%Y-%m-%d %H:%M")
         except (ValueError, KeyError):
             continue
-        ri = RequirementInterval(
+        req_objects.append(RequirementInterval(
             planning_unit_id=unit.id,
             timestamp=ts,
             agents_required=row["agents_required"],
             source="generated",
-        )
-        db.session.add(ri)
-        req_count += 1
+        ))
+    db.session.bulk_save_objects(req_objects)
+    req_count = len(req_objects)
 
     db.session.commit()
 
