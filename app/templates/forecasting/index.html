@@ -1115,7 +1115,36 @@ async function loadLobData(lob, sl, asa, shrink) {
     if (!data.success || !data.daily.length) return false;
 
     forecastData[lob] = data;
-    _loadedYears.add(navAnchor.getFullYear());
+    _loadedYears.add(year);
+
+    // If forecast spans into next year, load that too
+    const fcDays = parseInt(document.getElementById('fcDays').value) || 90;
+    const today = new Date();
+    const fcEnd = new Date(today); fcEnd.setDate(fcEnd.getDate() + fcDays);
+    if (fcEnd.getFullYear() > year) {
+      const nextYear = fcEnd.getFullYear();
+      try {
+        const resp2 = await fetch('/forecasting/api/data', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            lob, year: nextYear,
+            service_level: sl, target_asa: asa, shrinkage: shrink,
+          })
+        });
+        const data2 = await resp2.json();
+        if (data2.success && data2.daily && data2.daily.length) {
+          const existingDates = new Set(forecastData[lob].daily.map(d => d.date));
+          const newEntries = data2.daily.filter(d => !existingDates.has(d.date));
+          forecastData[lob].daily = forecastData[lob].daily.concat(newEntries)
+            .sort((a, b) => a.date.localeCompare(b.date));
+          _loadedYears.add(nextYear);
+        }
+      } catch (e2) {
+        console.warn(`Could not load ${nextYear} data for ${lob}:`, e2);
+      }
+    }
+
     return true;
   } catch (e) {
     console.error(`Error loading ${lob}:`, e);
