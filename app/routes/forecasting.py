@@ -275,34 +275,38 @@ def generate():
                     RequirementInterval.source == "generated",
                 ).delete(synchronize_session=False)
 
-                # Save forecast intervals
+                # Bulk-insert forecast intervals
+                fc_objects = []
                 for row in result.get("forecast", []):
                     try:
                         ts = datetime.datetime.strptime(
                             f"{row['date']} {row['time']}", "%Y-%m-%d %H:%M")
                     except (ValueError, KeyError):
                         continue
-                    db.session.add(ForecastInterval(
+                    fc_objects.append(ForecastInterval(
                         planning_unit_id=unit.id,
                         timestamp=ts,
                         offered=row["offered"],
                         aht=row["aht"],
                         source="generated",
                     ))
+                db.session.bulk_save_objects(fc_objects)
 
-                # Save requirement intervals
+                # Bulk-insert requirement intervals
+                req_objects = []
                 for row in erlang_forecast:
                     try:
                         ts = datetime.datetime.strptime(
                             f"{row['date']} {row['time']}", "%Y-%m-%d %H:%M")
                     except (ValueError, KeyError):
                         continue
-                    db.session.add(RequirementInterval(
+                    req_objects.append(RequirementInterval(
                         planning_unit_id=unit.id,
                         timestamp=ts,
                         agents_required=row.get("agents_required", 0),
                         source="generated",
                     ))
+                db.session.bulk_save_objects(req_objects)
 
                 db.session.commit()
                 log.info(f"Saved forecast + requirements to DB for '{lob_normalized}'")
@@ -470,9 +474,10 @@ def generate_from_history():
     """
     Generate a Serevo forecast from historical actuals in the database,
     then run Erlang C to produce requirements. Both are saved to DB.
+    Runs in a background thread so the user can navigate away.
 
     POST JSON:
-      lob: string or "all" (required)
+      lob: string (required)
       method: "weighted" | "moving_average" (default "weighted")
       historical_days: int (default 90)
       forecast_days: int (default 90)
@@ -481,8 +486,10 @@ def generate_from_history():
     dg = _demo_guard()
     if dg:
         return dg
-    from app.forecasting.engine import (generate_and_save_forecast,
-                                         generate_all_forecasts)
+    from app.forecasting.engine import generate_and_save_forecast
+    import threading
+    from flask import current_app
+
     try:
         payload = request.get_json(silent=True) or {}
         lob = payload.get("lob", "").strip()
@@ -502,12 +509,8 @@ def generate_from_history():
         if not lob:
             return jsonify({"success": False, "error": "LOB is required"})
 
-        if lob.lower() == "all":
-            results = generate_all_forecasts(method, hist_days, fc_days, window)
-            ok_count = sum(1 for r in results if r.get("ok"))
-            return jsonify({"success": True, "results": results,
-                           "message": f"Generated forecasts for {ok_count} LOBs"})
-        else:
+        # For small forecasts (≤90 days), run inline for instant feedback
+        if fc_days <= 90:
             result = generate_and_save_forecast(lob, method, hist_days,
                                                  fc_days, window,
                                                  service_level_target=sl_val,
@@ -516,9 +519,83 @@ def generate_from_history():
             result["success"] = result.get("ok", False)
             return jsonify(result)
 
+        # For large forecasts, run in background thread
+        from app.models import db, AppSetting
+        job_key = f"forecast_job_{lob}"
+        AppSetting.set(job_key, "running")
+        AppSetting.set(f"{job_key}_progress", f"Starting forecast for {lob}…")
+        AppSetting.set(f"{job_key}_started", datetime.datetime.utcnow().isoformat())
+        db.session.commit()
+
+        app = current_app._get_current_object()
+
+        def _run_forecast_bg(app, lob, method, hist_days, fc_days, window,
+                              sl_val, asa_val, shrink_val, job_key):
+            with app.app_context():
+                from app.models import db, AppSetting
+                try:
+                    result = generate_and_save_forecast(
+                        lob, method, hist_days, fc_days, window,
+                        service_level_target=sl_val,
+                        target_asa=asa_val,
+                        shrinkage=shrink_val)
+                    if result.get("ok"):
+                        AppSetting.set(job_key, "complete")
+                        AppSetting.set(f"{job_key}_progress",
+                                       f"Done — {result.get('forecast_count', 0)} forecast + "
+                                       f"{result.get('requirements_count', 0)} requirement intervals")
+                    else:
+                        AppSetting.set(job_key, "error")
+                        AppSetting.set(f"{job_key}_progress",
+                                       result.get("error", "Unknown error"))
+                    db.session.commit()
+                except Exception as e:
+                    try:
+                        AppSetting.set(job_key, "error")
+                        AppSetting.set(f"{job_key}_progress", str(e)[:500])
+                        db.session.commit()
+                    except Exception:
+                        pass
+
+        t = threading.Thread(target=_run_forecast_bg,
+                             args=(app, lob, method, hist_days, fc_days, window,
+                                   sl_val, asa_val, shrink_val, job_key))
+        t.daemon = True
+        t.start()
+
+        return jsonify({
+            "success": True,
+            "ok": True,
+            "background": True,
+            "message": f"Forecast generation started for {lob} ({fc_days} days). "
+                       f"Running in the background — you can navigate away safely.",
+        })
+
     except Exception as e:
         log.error(f"Generate from history error: {e}")
         return jsonify({"success": False, "error": str(e)})
+
+
+@forecasting_bp.route("/generate-from-history/status", methods=["POST"])
+@supervisor_required
+def generate_from_history_status():
+    """Poll the status of a background forecast generation job."""
+    from app.models import AppSetting
+    payload = request.get_json(silent=True) or {}
+    lob = payload.get("lob", "").strip()
+    if not lob:
+        return jsonify({"status": "unknown", "message": "No LOB specified"})
+
+    job_key = f"forecast_job_{lob}"
+    status = AppSetting.get(job_key, "none")
+    progress = AppSetting.get(f"{job_key}_progress", "")
+    started = AppSetting.get(f"{job_key}_started", "")
+
+    return jsonify({
+        "status": status,
+        "progress": progress,
+        "started": started,
+    })
 
 
 # ── Daily aggregated data API (for dashboard charts) ────────

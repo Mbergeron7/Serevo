@@ -959,6 +959,54 @@ function hideStatus() {
   // no-op: toasts auto-dismiss
 }
 
+// ── Background job polling ────
+let bgJobs = [];
+async function pollBackgroundJobs(jobs) {
+  const pw = document.getElementById('fcProgWrap');
+  const pf = document.getElementById('fcProgFill');
+  const pd = document.getElementById('fcProgDetail');
+  const sl = document.getElementById('slTarget').value;
+  const asa = document.getElementById('asaTarget').value;
+  const shrink = document.getElementById('shrinkage').value;
+
+  let remaining = [...jobs];
+  const poll = async () => {
+    if (!remaining.length) return;
+    const stillRunning = [];
+    for (const job of remaining) {
+      try {
+        const resp = await fetch('/forecasting/generate-from-history/status', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({lob: job.lob}),
+        });
+        const st = await resp.json();
+        if (st.status === 'complete') {
+          await loadLobData(job.lob, job.sl, job.asa, job.shrink);
+          renderDashboard();
+        } else if (st.status === 'running') {
+          stillRunning.push(job);
+        }
+        // 'error' or 'none' — just drop it
+      } catch (e) {
+        stillRunning.push(job);  // retry on network error
+      }
+    }
+    remaining = stillRunning;
+    if (remaining.length) {
+      pd.textContent = `${remaining.length} LOB(s) still generating in background…`;
+      setTimeout(poll, 5000);  // check every 5 seconds
+    } else {
+      pf.style.background = '#059669';
+      pd.textContent = 'All forecasts complete!';
+      showStatus('All background forecasts finished. Data loaded.', 'success');
+      setTimeout(() => { pw.style.display = 'none'; }, 5000);
+      renderDashboard();
+    }
+  };
+  setTimeout(poll, 5000);  // first check after 5 seconds
+}
+
 // ── Generate forecasts for all selected LOBs ────
 async function generateForecasts() {
   const lobs = getSelectedLobs();
@@ -997,8 +1045,11 @@ async function generateForecasts() {
         })
       });
       const data = await resp.json();
-      if (data.success || data.ok) {
-        // Now load the data for this LOB
+      if (data.background) {
+        // Large forecast running in background — start polling
+        bgJobs.push({lob, sl, asa, shrink});
+        pd.textContent = `${lob} running in background…`;
+      } else if (data.success || data.ok) {
         await loadLobData(lob, sl, asa, shrink);
       } else {
         console.warn(`Forecast gen failed for ${lob}:`, data.error);
@@ -1011,11 +1062,19 @@ async function generateForecasts() {
 
   btn.disabled = false;
   btn.textContent = 'Generate Forecasts';
-  pf.style.width = '100%'; pf.style.background = '#059669';
-  pd.textContent = `Complete — ${done} LOB(s) generated`;
-  setTimeout(() => { pw.style.display = 'none'; }, 3000);
-  showStatus(`Forecasts generated for ${done} LOB(s). Data saved to database.`, 'success');
-  setTimeout(hideStatus, 5000);
+
+  if (bgJobs.length) {
+    pf.style.width = '100%'; pf.style.background = '#f59e0b';
+    pd.textContent = `${bgJobs.length} LOB(s) generating in background — you can navigate away safely`;
+    showStatus(`${done - bgJobs.length} LOB(s) done instantly, ${bgJobs.length} running in background. You can leave this page.`, 'success');
+    pollBackgroundJobs(bgJobs);
+  } else {
+    pf.style.width = '100%'; pf.style.background = '#059669';
+    pd.textContent = `Complete — ${done} LOB(s) generated`;
+    setTimeout(() => { pw.style.display = 'none'; }, 3000);
+    showStatus(`Forecasts generated for ${done} LOB(s). Data saved to database.`, 'success');
+    setTimeout(hideStatus, 5000);
+  }
   renderDashboard();
   if (lobs.length) loadScenarios(lobs[0]);
 }
