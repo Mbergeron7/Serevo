@@ -2318,6 +2318,16 @@ def _generate_from_db_history(lob, method, historical_days, forecast_days,
             "forecast": forecast,
         }
 
+    # Pre-sort and cap historical entries per slot for performance
+    # With 365 days of history × 30 slots = ~10K entries; cap to most recent 52 per slot
+    MAX_HIST_PER_SLOT = 52
+    for key in by_dow_time:
+        if len(by_dow_time[key]) > MAX_HIST_PER_SLOT:
+            by_dow_time[key] = sorted(by_dow_time[key], key=lambda x: x[1], reverse=True)[:MAX_HIST_PER_SLOT]
+
+    # Pre-compute time_slots once
+    all_time_slots = sorted(set(ts for (_, ts) in by_dow_time.keys()))
+
     if method == "moving_average":
         # Simple moving average over the last `window` entries per timeslot
         forecast = []
@@ -2326,9 +2336,8 @@ def _generate_from_db_history(lob, method, historical_days, forecast_days,
             date_str = fc_date.strftime("%Y-%m-%d")
             dow = fc_date.weekday()
 
-            time_slots = set(ts for (_, ts) in by_dow_time.keys())
             day_rows = []
-            for time_str in sorted(time_slots):
+            for time_str in all_time_slots:
                 entries = by_dow_time.get((dow, time_str), [])
                 if not entries:
                     for dw in range(7):
@@ -2337,7 +2346,7 @@ def _generate_from_db_history(lob, method, historical_days, forecast_days,
                             break
                 if not entries:
                     continue
-                recent = sorted(entries, key=lambda x: x[1], reverse=True)[:window]
+                recent = entries[:window]  # already sorted by date desc
                 avg_offered = sum(r[0]["offered"] for r in recent) / len(recent)
                 total_w = sum(r[0]["offered"] for r in recent)
                 avg_aht = (sum(r[0]["offered"] * r[0]["aht"] for r in recent) / total_w
@@ -2366,9 +2375,8 @@ def _generate_from_db_history(lob, method, historical_days, forecast_days,
             date_str = fc_date.strftime("%Y-%m-%d")
             dow = fc_date.weekday()
 
-            time_slots = set(ts for (_, ts) in by_dow_time.keys())
             day_rows = []
-            for time_str in sorted(time_slots):
+            for time_str in all_time_slots:
                 entries = by_dow_time.get((dow, time_str), [])
                 if not entries:
                     for dw in range(7):
