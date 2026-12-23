@@ -518,12 +518,17 @@ def get_historical_actuals(lob, start_date, end_date):
             b["offered"]   += vals["offered"]
             b["answered"]  += vals["answered"]
             b["abandoned"] += vals["abandoned"]
-            if vals["aht"] > 0 and vals["answered"] > 0:
-                b["aht_w"] += vals["aht"] * vals["answered"]
-                b["aht_n"] += vals["answered"]
-            if vals["asa"] > 0 and vals["answered"] > 0:
-                b["asa_w"] += vals["asa"] * vals["answered"]
-                b["asa_n"] += vals["answered"]
+            if vals["aht"] > 0:
+                # Weight by answered if available, otherwise by offered
+                weight = vals["answered"] if vals["answered"] > 0 else vals["offered"]
+                if weight > 0:
+                    b["aht_w"] += vals["aht"] * weight
+                    b["aht_n"] += weight
+            if vals["asa"] > 0:
+                weight = vals["answered"] if vals["answered"] > 0 else vals["offered"]
+                if weight > 0:
+                    b["asa_w"] += vals["asa"] * weight
+                    b["asa_n"] += weight
 
         results = []
         for (date_s, time_s), b in sorted(buckets.items()):
